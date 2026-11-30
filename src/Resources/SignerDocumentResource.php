@@ -270,7 +270,9 @@ class SignerDocumentResource extends AbstractResource
      */
     public function listAsWorkspace(string $signerId, array $filters = []): array
     {
-        $this->requireWorkspaceCredentials();
+        $this->requireWorkspaceCredentials(
+            'Workspace credentials are required; this client was built for public signer access'
+        );
 
         return $this->listDocuments($signerId, [], $filters);
     }
@@ -365,7 +367,9 @@ class SignerDocumentResource extends AbstractResource
      */
     public function searchAsWorkspace(string $signerId, string $term, ?string $envelopeId = null): array
     {
-        $this->requireWorkspaceCredentials();
+        $this->requireWorkspaceCredentials(
+            'Workspace credentials are required; this client was built for public signer access'
+        );
 
         return $this->searchDocuments($signerId, [], $term, $envelopeId);
     }
@@ -399,7 +403,7 @@ class SignerDocumentResource extends AbstractResource
     {
         $response = $this->httpClient->put(
             'signers/documents/sign-multiple',
-            ['document_ids' => $this->stringList($documentIds, 'Document IDs', false)],
+            ['document_ids' => $this->stringList($documentIds, 'Document IDs must be non-empty strings', 'At least one document ID is required')],
             [],
             $this->accessCodeQuery($accessCode)
         );
@@ -443,7 +447,7 @@ class SignerDocumentResource extends AbstractResource
         array $documentIds,
         #[\SensitiveParameter] string $reason
     ): array {
-        $documentIds = $this->stringList($documentIds, 'Document IDs', false);
+        $documentIds = $this->stringList($documentIds, 'Document IDs must be non-empty strings', 'At least one document ID is required');
         $this->assertDeclineReason($reason);
 
         $response = $this->httpClient->put(
@@ -461,8 +465,8 @@ class SignerDocumentResource extends AbstractResource
      * `GET /signers/{signer_id}/documents/{document_id}/download/{artifact_name}?signer-access-code={code}`
      *
      * The signer-authenticated counterpart to {@see DocumentResource::download()}, reachable
-     * with a `signer-access-code` instead of a workspace credential. Only `original` is
-     * served on this route; the signed copy reaches the signer by e-mail or WhatsApp — see
+     * with a `signer-access-code` instead of a workspace credential. The API serves only
+     * `original` on this route (403 otherwise); the signed copy reaches the signer by e-mail or WhatsApp — see
      * {@see SignerSessionResource::sendCertifiedCopy()} and {@see self::downloadFromToken()}.
      *
      * Request (query string): `signer-access-code`. The artifact is a path segment.
@@ -474,12 +478,13 @@ class SignerDocumentResource extends AbstractResource
      * ));
      * ```
      *
-     * @param string $artifact {@see DocumentResource::ARTIFACT_ORIGINAL}, the only value served
+     * @param string $artifact one of the {@see DocumentResource} `ARTIFACT_*` constants; the
+     *     API serves only {@see DocumentResource::ARTIFACT_ORIGINAL} here
      * @return string raw file bytes
-     * @throws ValidationException on any other artifact, a blank identifier, or a blank
+     * @throws ValidationException on an unknown artifact, a blank identifier, or a blank
      *     access code
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 before the signer's step starts;
-     *     404 for an unknown document; 410 once the signer's access closed
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 before the signer's step starts; 403 for an
+     *     artifact other than `original`; 404 for an unknown document; 410 once the signer's access closed
      */
     public function download(
         string $signerId,
@@ -487,11 +492,7 @@ class SignerDocumentResource extends AbstractResource
         #[\SensitiveParameter] string $accessCode,
         string $artifact = DocumentResource::ARTIFACT_ORIGINAL
     ): string {
-        if ($artifact !== DocumentResource::ARTIFACT_ORIGINAL) {
-            throw new ValidationException('Signers can download only the original artifact', [
-                'artifact' => $artifact,
-            ]);
-        }
+        DocumentResource::assertArtifact($artifact);
         $signerId = $this->pathSegment($signerId, 'signer ID');
         $documentId = $this->pathSegment($documentId, 'document ID');
         $artifact = $this->pathSegment($artifact, 'artifact');
@@ -545,7 +546,7 @@ class SignerDocumentResource extends AbstractResource
     {
         $signerId = $this->pathSegment($signerId, 'signer ID');
         unset($filters['signer-access-code']);
-        $params = array_merge($this->filterPaginationQuery($filters), $authQuery);
+        $params = array_merge($this->filterPaginationQuery($filters, 'Signer document page and per-page filters must be integers'), $authQuery);
 
         return $this->withPagination($this->httpClient->get("signers/{$signerId}/documents", $params));
     }

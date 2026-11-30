@@ -248,27 +248,20 @@ class ContractResource extends AbstractResource
      * The SDK returns the updated `document_contract` shape from {@see self::get()}
      * without `amendments`.
      *
-     * @param array<string, mixed> $data the current `term` or a later `end_date` (one is
-     *     required), plus optional `value` and `updated_at`
+     * @param array<string, mixed> $data the current `term` or a later `end_date` (the API requires
+     *     one), plus optional `value` and `updated_at`
      * @return array<string, mixed> the renewed contract
-     * @throws ValidationException when `$documentId` is empty or neither `term` nor `end_date` is set
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 for an invalid/repeated renewal,
+     * @throws ValidationException when `$documentId` is empty
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 `TermOrEndDateRequired` without either, 400 for an
+     *     invalid/repeated renewal,
      *     403 when the plan lacks contract tracking, or 409 on a stale `updated_at`
      */
     public function renew(string $documentId, array $data = []): array
     {
-        $path = $this->contractPath($documentId, '/renew');
-        if (!isset($data['term']) && ($data['end_date'] ?? '') === '') {
-            throw new ValidationException('A renewal requires the current term or a new end_date');
-        }
-        if (isset($data['term']) && (!is_int($data['term']) || $data['term'] < 1)) {
-            throw new ValidationException('Contract term must be a whole number, 1 or more');
-        }
-        if (isset($data['end_date']) && !is_string($data['end_date'])) {
-            throw new ValidationException('Contract end_date must be a YYYY-MM-DD date');
-        }
-
-        $response = $this->httpClient->post($path, $data);
+        $response = $this->httpClient->post(
+            $this->contractPath($documentId, '/renew'),
+            $data === [] ? null : $data
+        );
 
         return $this->data($response);
     }

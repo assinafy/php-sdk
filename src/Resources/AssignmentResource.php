@@ -239,7 +239,8 @@ class AssignmentResource extends AbstractResource
      * @param array<int, string|array<string, mixed>> $signers
      *     Either a list of signer IDs (strings) or a list of `{ id, verification_method?,
      *     notification_methods?, embedded?, sign_as?, step? }` objects. String IDs are normalized to `{ id }`.
-     *     An embedded signer supports Email or Whatsapp verification only.
+     *     Embedded signing supports Email or Whatsapp verification; the API answers 400 for an
+     *     embedded DigitalCertificate or IdDocumentFaceMatchBasic signer.
      * @param array<string, mixed> $options
      *     Optional keys: `entries` (required for collect), `message`, `expires_at`, `copy_receivers`,
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
@@ -247,8 +248,7 @@ class AssignmentResource extends AbstractResource
      * @throws ValidationException on an unknown method, an empty signer list, a `collect`
      *     assignment without entries, a malformed `expires_at`, non-contiguous steps, a
      *     digital-certificate signer sharing a step with another signer, a digital-certificate
-     *     signer on a non-virtual assignment, or an embedded signer with DigitalCertificate or
-     *     IdDocumentFaceMatchBasic verification
+     *     signer on a non-virtual assignment
      */
     public function create(
         string $documentId,
@@ -446,8 +446,9 @@ class AssignmentResource extends AbstractResource
      * @param array<string, mixed> $options
      *     Optional key: `entries` (required for collect). Other create() options do not change the estimate.
      * @return array<string, mixed>
-     * @throws ValidationException when a DigitalCertificate signer is used with a non-virtual method or
-     *     shares its signing step (signers without `step` share one), or an embedded signer uses
+     * @throws ValidationException when a DigitalCertificate signer is used with a non-virtual method
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when a DigitalCertificate signer shares its
+     *     signing step (signers without `step` share one) or an embedded signer uses
      *     DigitalCertificate or IdDocumentFaceMatchBasic verification
      */
     public function estimateCost(
@@ -456,9 +457,24 @@ class AssignmentResource extends AbstractResource
         string $method = self::METHOD_VIRTUAL,
         #[\SensitiveParameter] array $options = []
     ): array {
+        $this->assertMethod($method);
+        $options = $this->normalizeListOptions($options);
         // The API prices per signer in both modes and rejects a signer-less estimate with
         // `400 "Pelo menos um signatários precisa ser informado."`, so `collect` needs them too.
-        $payload = $this->creationPayload($signers, $method, $options, false);
+        $this->assertSigners($signers);
+        $this->assertDigitalCertificateMethod($method, $signers);
+        if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
+            throw new ValidationException('Collect estimates require field entries');
+        }
+
+        unset($options['method'], $options['signers']);
+        $payload = array_merge(
+            [
+                'method' => $method,
+                'signers' => $this->normalizeSigners($signers, false),
+            ],
+            $options
+        );
 
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->post(
@@ -934,7 +950,7 @@ class AssignmentResource extends AbstractResource
      * @param array<string, mixed> $options
      * @return array<string, mixed>
      */
-    private function creationPayload(array $signers, string $method, array $options, bool $requireId = true): array
+    private function creationPayload(array $signers, string $method, array $options): array
     {
         $this->assertMethod($method);
         $this->assertSigners($signers);
@@ -944,8 +960,7 @@ class AssignmentResource extends AbstractResource
         if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
             throw new ValidationException('Collect assignments require field entries');
         }
-        // Estimates ($requireId false) ignore expires_at, so only creation validates it.
-        if ($requireId && isset($options['expires_at'])) {
+        if (isset($options['expires_at'])) {
             if (!is_string($options['expires_at'])) {
                 throw new ValidationException('Expiration must be an ISO 8601 date-time');
             }
@@ -956,7 +971,7 @@ class AssignmentResource extends AbstractResource
         return array_merge(
             [
                 'method' => $method,
-                'signers' => $this->normalizeSigners($signers, $requireId),
+                'signers' => $this->normalizeSigners($signers),
             ],
             $options
         );
@@ -970,20 +985,6 @@ class AssignmentResource extends AbstractResource
                 ['allowed' => [self::METHOD_VIRTUAL, self::METHOD_COLLECT]]
             );
         }
-    }
-
-    /**
-     * Apply create()'s signer rules locally without a request. The upload workflow calls it
-     * before uploading so malformed signer options cannot leave an orphan document.
-     *
-     * @internal
-     * @param array<int, mixed> $signers
-     * @throws ValidationException on the first invalid entry
-     */
-    public function validateSigners(#[\SensitiveParameter] array $signers): void
-    {
-        $this->assertSigners($signers);
-        $this->normalizeSigners($signers);
     }
 
     /**
@@ -1096,15 +1097,6 @@ class AssignmentResource extends AbstractResource
                     if (!in_array($signer['embedded'], [null, true, false, 1, 0], true)) {
                         throw new ValidationException('Embedded must be a boolean, 1, 0 or null');
                     }
-                    if (
-                        in_array($signer['embedded'], [true, 1], true)
-                        && in_array($entry['verification_method'] ?? null, [
-                            self::VERIFICATION_DIGITAL_CERTIFICATE,
-                            self::VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC,
-                        ], true)
-                    ) {
-                        throw new ValidationException('Embedded signing supports only Email and Whatsapp verification');
-                    }
                     $entry['embedded'] = $signer['embedded'];
                 }
 
@@ -1121,7 +1113,9 @@ class AssignmentResource extends AbstractResource
         }
 
         $this->assertSequentialSteps($normalized);
-        $this->assertDigitalCertificateSteps($normalized);
+        if ($requireId) {
+            $this->assertDigitalCertificateSteps($normalized);
+        }
 
         return $normalized;
     }
@@ -1136,7 +1130,12 @@ class AssignmentResource extends AbstractResource
     private function normalizeListOptions(#[\SensitiveParameter] array $options): array
     {
         if (array_key_exists('copy_receivers', $options)) {
-            $options['copy_receivers'] = $this->stringList($options['copy_receivers'], 'Copy receiver IDs');
+            $options['copy_receivers'] = $this->stringList(
+                $options['copy_receivers'],
+                'Copy receiver IDs must be non-empty strings',
+                null,
+                'Copy receivers must be an array of signer IDs'
+            );
         }
 
         if (array_key_exists('entries', $options)) {

@@ -72,7 +72,7 @@ class SignerResource extends AbstractResource
         }
 
         if ($email !== null) {
-            $this->assertEmail($email, 'Invalid email address');
+            $this->assertEmail($email, 'Invalid email address', ['email' => $email]);
         }
 
         if ($governmentId !== null && trim($governmentId) === '') {
@@ -263,7 +263,7 @@ class SignerResource extends AbstractResource
             if (!is_string($data['email'])) {
                 throw new ValidationException('email must be a string');
             }
-            $this->assertEmail($data['email'], 'Invalid email address');
+            $this->assertEmail($data['email'], 'Invalid email address', ['email' => $data['email']]);
         }
 
         if (
@@ -349,7 +349,7 @@ class SignerResource extends AbstractResource
      */
     public function findByEmail(#[\SensitiveParameter] string $email): ?array
     {
-        $this->assertEmail($email, 'Invalid email address');
+        $this->assertEmail($email, 'Invalid email address', ['email' => $email]);
 
         $page = 1;
 

@@ -29,7 +29,8 @@ use Psr\Log\LoggerInterface;
  * Token, userinfo and discovery responses are **flat JSON**: RFC 6749 §5.1/§5.2, RFC 8414
  * and OIDC Core §5.3.2 all forbid the `{ status, message, data }` envelope the rest of the
  * API uses, so these methods return the decoded body as-is rather than unwrapping it.
- * Revocation is the exception on success: it returns `[]`.
+ * Revocation returns the decoded body too: `[]` for an empty body, or the API's
+ * `{status, message, data}` envelope when it sends one.
  *
  * Failures raise {@see ApiException}. On the token and revocation endpoints — and on a
  * callback error surfaced by {@see self::handleCallback()} — `getMessage()` is the RFC
@@ -523,12 +524,13 @@ class OAuthResource extends AbstractResource
      * ]
      * ```
      *
-     * Response: `200` with an empty `data` envelope (or an empty body), returned as `[]`.
+     * Response: `200`; the decoded body is returned as-is — `[]` for an empty body, or
+     * `['status' => 200, 'message' => '', 'data' => []]` when the API answers with its envelope.
      *
      * @param string      $token         the refresh token when one is stored, else the access token
      * @param string|null $tokenTypeHint {@see self::TOKEN_TYPE_HINT_REFRESH} or
      *     {@see self::TOKEN_TYPE_HINT_ACCESS}; omit when unsure
-     * @return array<string, mixed> an empty array on success
+     * @return array<string, mixed> the decoded response body
      * @throws ValidationException on an empty token or an unknown hint
      * @throws ApiException `invalid_client` on failed client authentication
      */
@@ -552,7 +554,7 @@ class OAuthResource extends AbstractResource
             $payload['token_type_hint'] = $tokenTypeHint;
         }
 
-        return $this->extractData($this->form('oauth/revoke', $payload + $this->clientCredentials()));
+        return $this->form('oauth/revoke', $payload + $this->clientCredentials());
     }
 
     /**

@@ -13,9 +13,9 @@ use Assinafy\SDK\Exceptions\ValidationException;
  * Field definitions describe the inputs (text, CPF, e-mail, date, …) that can be
  * placed on a document when building a `collect` assignment. The `validate` and
  * `validateMultiple` endpoints accept workspace credentials or a signer access code.
- * With `$signerAccessCode` the request is sent with the code alone, without the
- * workspace credential, and the signer's rules apply (400 before the signer's step,
- * 410 once their access closed).
+ * With `$signerAccessCode` the signer code travels in the query alongside the client's
+ * workspace credential; the API then applies the signer's rules (400 before the signer's
+ * step, 410 once their access closed).
  *
  * @see https://api.assinafy.com.br/v1/docs
  */
@@ -276,8 +276,8 @@ class FieldResource extends AbstractResource
      * ```
      *
      * @param mixed       $value            the input to check
-     * @param string|null $signerAccessCode authenticate as the signer instead of the
-     *                                       workspace
+     * @param string|null $signerAccessCode optional signer access code; the API then applies
+     *                                       the signer's rules
      * @return array<string, mixed> `{ type, success, error_message }`
      * @throws ValidationException when `$fieldId` is empty or the access code is blank
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when `value` is missing or the signer's
@@ -332,8 +332,8 @@ class FieldResource extends AbstractResource
      * ```
      *
      * @param array<int, array{field_id: string, value: mixed}> $values
-     * @param string|null                                       $signerAccessCode authenticate as
-     *     the signer instead of the workspace
+     * @param string|null                                       $signerAccessCode optional signer
+     *     access code; the API then applies the signer's rules
      * @return array<int, array<string, mixed>> one verdict per input, in request order
      * @throws ValidationException when the access code is blank
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when a `value` is missing or the signer's

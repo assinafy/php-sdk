@@ -700,7 +700,7 @@ class DocumentResource extends AbstractResource
 
         return $this->withPagination($this->httpClient->get(
             "documents/{$documentId}/activities",
-            $this->activityQuery($page, $perPage, $sort)
+            $this->activityQuery($page, $perPage, $sort, 'Document activity sort must be id or -id')
         ));
     }
 
@@ -999,7 +999,7 @@ class DocumentResource extends AbstractResource
      */
     public function replaceTags(string $documentId, array $tagNames): array
     {
-        $tagNames = $this->stringList($tagNames, 'Tag names');
+        $tagNames = $this->stringList($tagNames, 'Tag names must be non-empty strings');
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->put(
             $this->accountPath("documents/{$documentId}/tags"),
@@ -1042,7 +1042,7 @@ class DocumentResource extends AbstractResource
      */
     public function appendTags(string $documentId, array $tagNames): array
     {
-        $tagNames = $this->stringList($tagNames, 'Tag names', false);
+        $tagNames = $this->stringList($tagNames, 'Tag names must be non-empty strings', 'At least one tag name is required');
         $documentId = $this->pathSegment($documentId, 'document ID');
 
         $response = $this->httpClient->post(
@@ -1484,7 +1484,10 @@ class DocumentResource extends AbstractResource
         try {
             $metadata = fstat($handle);
             if ($metadata === false || $metadata['size'] <= 0) {
-                throw new ValidationException('File is empty', ['file_path' => $filePath]);
+                throw new ValidationException(
+                    $extension === 'pdf' ? 'File is not a valid PDF' : 'File is empty',
+                    ['file_path' => $filePath]
+                );
             }
 
             $size = $metadata['size'];
@@ -1639,7 +1642,7 @@ class DocumentResource extends AbstractResource
      */
     public function setWatchers(string $documentId, array $watcherIds): array
     {
-        $watcherIds = array_values(array_unique($this->stringList($watcherIds, 'Watcher IDs')));
+        $watcherIds = array_values(array_unique($this->stringList($watcherIds, 'Watcher IDs must be non-empty strings')));
         if (count($watcherIds) > 10) {
             throw new ValidationException('A document takes at most 10 watchers');
         }

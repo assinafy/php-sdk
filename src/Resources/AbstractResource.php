@@ -247,12 +247,12 @@ abstract class AbstractResource
      * @param array<string, mixed> $filters
      * @return array<string, scalar>
      */
-    protected function filterPaginationQuery(array $filters): array
+    protected function filterPaginationQuery(array $filters, string $invalidMessage): array
     {
         $page = $filters['page'] ?? 1;
         $perPage = $filters['per-page'] ?? 20;
         if (!is_int($page) || !is_int($perPage)) {
-            throw new ValidationException('Page and per-page filters must be integers');
+            throw new ValidationException($invalidMessage);
         }
 
         /** @var array<string, scalar> $filters */
@@ -264,10 +264,10 @@ abstract class AbstractResource
      *
      * @return array<string, scalar>
      */
-    protected function activityQuery(int $page, int $perPage, string $sort): array
+    protected function activityQuery(int $page, int $perPage, string $sort, string $invalidMessage): array
     {
         if (!in_array($sort, ['id', '-id'], true)) {
-            throw new ValidationException('Activity sort must be id or -id', ['sort' => $sort]);
+            throw new ValidationException($invalidMessage);
         }
 
         return $this->paginationQuery($page, $perPage, ['sort' => $sort]);
@@ -276,26 +276,39 @@ abstract class AbstractResource
     /**
      * Check a list of non-empty strings and reindex it so it encodes as a JSON array.
      *
+     * @param string $invalidMessage thrown for an entry that is not a non-empty string
+     * @param string|null $emptyMessage thrown for an empty list; null allows one
+     * @param string|null $notListMessage thrown for a non-array value
+     * @param string|null $contextKey names the offending entry in the exception errors
      * @return list<string>
      */
-    protected function stringList(#[\SensitiveParameter] mixed $values, string $label, bool $allowEmpty = true): array
-    {
-        if (!is_array($values) || (!$allowEmpty && $values === [])) {
-            throw new ValidationException($label . ' must be a non-empty list');
+    protected function stringList(
+        #[\SensitiveParameter] mixed $values,
+        string $invalidMessage,
+        ?string $emptyMessage = null,
+        ?string $notListMessage = null,
+        ?string $contextKey = null
+    ): array {
+        if (!is_array($values)) {
+            throw new ValidationException($notListMessage ?? $emptyMessage ?? $invalidMessage);
+        }
+        if ($emptyMessage !== null && $values === []) {
+            throw new ValidationException($emptyMessage);
         }
         foreach ($values as $value) {
             if (!is_string($value) || trim($value) === '') {
-                throw new ValidationException($label . ' must be non-empty strings');
+                throw new ValidationException($invalidMessage, $contextKey === null ? [] : [$contextKey => $value]);
             }
         }
 
         return array_values($values);
     }
 
-    protected function assertEmail(#[\SensitiveParameter] string $email, string $message): void
+    /** @param array<string, mixed> $errors */
+    protected function assertEmail(#[\SensitiveParameter] string $email, string $message, array $errors = []): void
     {
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            throw new ValidationException($message, ['email' => $email]);
+            throw new ValidationException($message, $errors);
         }
     }
 
@@ -325,10 +338,11 @@ abstract class AbstractResource
     }
 
     /** Refuse a public client for routes that need workspace credentials. */
-    protected function requireWorkspaceCredentials(): void
-    {
+    protected function requireWorkspaceCredentials(
+        string $message = 'This endpoint requires an API key or Bearer access token'
+    ): void {
         if ($this->config->isPublic()) {
-            throw new ValidationException('This endpoint requires an API key or Bearer access token');
+            throw new ValidationException($message);
         }
     }
 

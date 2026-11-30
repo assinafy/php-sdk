@@ -12,26 +12,22 @@ password change and reset, and API-key creation, reading and revocation) are rem
 `users()` two-factor methods `mfaMethods()`, `startTotpEnrollment()`, `confirmTotpEnrollment()`,
 `regenerateRecoveryCodes()` and `removeMfaMethod()`. Authenticate with an API key created in the
 Assinafy app, or with a marketplace OAuth access token (`oauth()` and `forBearer()`); users manage
-passwords, two-factor methods and keys in the app. Every other public method keeps its signature; `documents()->cancel()`,
-`ApiException::getErrorCode()` and four webhook event constants are additions. Review these
-behaviour changes:
+passwords, two-factor methods and keys in the app.
 
-- `signerDocuments()->download()` throws `ValidationException` for any artifact other than
-  `original`. Signers receive the signed copy by e-mail or WhatsApp; use
-  `signerSession()->sendCertifiedCopy()` and `signerDocuments()->downloadFromToken()`.
-- `contracts()->renew()` requires the current `term` or a new `end_date` before sending.
-- Assignment creation, estimates and schedules refuse `embedded: true` with `DigitalCertificate` or
-  `IdDocumentFaceMatchBasic`, and estimates require a certificate signer alone in its step.
-- `fields()->validate()` and `validateMultiple()` with a signer access code authenticate as the
-  signer and no longer send the workspace credential.
-- `tags()->list()` may send one request per page and returns the complete list.
-- `oauth()->revoke()` returns `[]` when the API answers with an empty success envelope, as it
-  already did for an empty body.
-- OAuth on a client configured with `Configuration::SANDBOX_BASE_URL` defaults the issuer to
-  `https://auth-sandbox.assinafy.com.br`. Stored production transactions are unaffected.
-- Uploads accept `.doc`, `.docx` and `.odt` as well as `.pdf`.
-- Replace `DocumentResource::STATUS_READY` checks with `STATUS_CERTIFICATED`, and branch on
-  `ApiException::getErrorCode()` rather than on error messages.
+Every other public method keeps its signature, request, return value, exception type and message.
+`documents()->cancel()`, `ApiException::getErrorCode()` and four webhook event constants are
+additions. These calls return more or accept more than before:
+
+- `tags()->list()` returns every tag, reading each page, instead of only the first page.
+- Uploads accept `.doc`, `.docx` and `.odt` as well as `.pdf`; the refusal message for other
+  types names all four.
+- `signers()->update()` accepts `''` to clear `email`, `whatsapp_phone_number` or
+  `government_id`; `webhooks()->updateEndpoint()` accepts `events: []`; tag names are measured
+  after whitespace normalization.
+- OAuth on a sandbox client defaults the issuer to `https://auth-sandbox.assinafy.com.br`;
+  production clients and an explicit `issuer` option are unaffected.
+- `DocumentResource::STATUS_READY` is deprecated; compare with `STATUS_CERTIFICATED`, and
+  branch on `ApiException::getErrorCode()` rather than on error messages.
 
 The SDK User-Agent is `Assinafy-PHP-SDK/v3.0.0`.
 

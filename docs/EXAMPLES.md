@@ -806,8 +806,8 @@ $documentTags = $client->documents()->listTags($documentId);
 
 Document-tag replace/append requests use names and auto-create missing names. List returns tag
 objects; detach takes a tag ID. `tags()->list()` requests every page and returns the complete
-workspace list. With a signer access code, `fields()->validate()` and `validateMultiple()` send
-the code alone, without the workspace credential. Template
+workspace list. With a signer access code, `fields()->validate()` and `validateMultiple()` apply
+the signer's rules. Template
 create/get/update/delete and page download are separate runtime-supported compatibility methods
 outside the published OpenAPI path inventory.
 

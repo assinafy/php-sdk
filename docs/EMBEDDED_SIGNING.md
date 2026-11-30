@@ -28,8 +28,7 @@ $assignment = $client->assignments()->create($documentId, [[
 Embedded signers still receive the normal invitation and its six-digit verification code.
 That invitation also permits signing outside the frame. An invitation-free configuration
 requires account enablement. DigitalCertificate and biometric verification are not supported
-for embedded signers; the assignment methods reject that combination with a `ValidationException`
-before sending the request.
+for embedded signers; the API answers 400 for that combination.
 
 ## Create a session
 

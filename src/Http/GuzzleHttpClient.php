@@ -469,13 +469,10 @@ class GuzzleHttpClient implements HttpClientInterface
             );
         }
 
-        // A signer access code may arrive in the query array or inline in the URI.
-        parse_str((string) parse_url($uri, PHP_URL_QUERY), $inlineQuery);
         $credentialless = self::isCredentiallessRequest(
             $method,
             $uri,
-            isset($inlineQuery['signer-access-code'])
-                || (is_array($options['query'] ?? null) && isset($options['query']['signer-access-code']))
+            is_array($options['query'] ?? null) && isset($options['query']['signer-access-code'])
         );
         foreach ($this->defaultHeaders as $name => $value) {
             if (
@@ -504,8 +501,8 @@ class GuzzleHttpClient implements HttpClientInterface
      * Public bootstrap, verification, and signer-code requests must not inherit a
      * workspace credential from a client that is also used for private resources.
      * Explicit per-request headers remain untouched. The signer document list and search
-     * and field-value validation accept either a signer access code or workspace
-     * credentials, so they are credentialless only when the access code is present.
+     * accept either a signer access code or workspace credentials, so they are
+     * credentialless only when the access code is present.
      */
     private static function isCredentiallessRequest(
         string $method,
@@ -560,11 +557,7 @@ class GuzzleHttpClient implements HttpClientInterface
             || preg_match('~^GET signers/[^/]+/documents/[^/]+/download/[^/]+$~', $route) === 1
             || (
                 $hasSignerAccessCode
-                && preg_match(
-                    '~^(?:GET signers/[^/]+/documents(?:/search)?'
-                    . '|POST accounts/[^/]+/fields/(?:validate-multiple|[^/]+/validate))$~',
-                    $route
-                ) === 1
+                && preg_match('~^GET signers/[^/]+/documents(?:/search)?$~', $route) === 1
             );
     }
 

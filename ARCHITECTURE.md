@@ -113,8 +113,7 @@ per-connection refresh locking — the SDK stores nothing and renews nothing. Se
 integrations authenticate with an API key created in the Assinafy app or an OAuth access token.
 
 The high-level `uploadAndRequestSignatures()` workflow validates every signer description before
-uploading, applying the assignment resource's own signer rules through
-`AssignmentResource::validateSigners()`, uploads the file, optionally waits for document readiness,
+uploading, uploads the file, optionally waits for document readiness,
 resolves or creates signers, and creates a virtual assignment. Digital-certificate entries must reference an existing signer
 with `government_id` and occupy a signing step alone; the helper never invents certificate
 completion routes absent from the API contract.
@@ -243,7 +242,7 @@ The upload-and-assign helper composes existing public methods rather than duplic
 
 ```text
 uploadAndRequestSignatures()
-  -> validate contacts locally, then assignments()->validateSigners()
+  -> validate signer descriptions
   -> documents()->upload()
   -> documents()->waitUntilReady() when enabled
   -> signers()->findByEmail() or signers()->create()

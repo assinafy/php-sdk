@@ -487,9 +487,6 @@ final class OAuthResourceTest extends TestCase
         $this->oauth->revoke('access');
         parse_str($this->http->lastCall()['body'], $withoutHint);
         $this->assertArrayNotHasKey('token_type_hint', $withoutHint);
-
-        $this->http->queueRaw(200, '{"status":200,"message":"","data":[]}');
-        $this->assertSame([], $this->oauth->revoke('access'));
     }
 
     public function testSandboxClientDefaultsToTheSandboxIssuer(): void

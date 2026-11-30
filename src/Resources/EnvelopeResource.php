@@ -98,7 +98,11 @@ class EnvelopeResource extends AbstractResource
         }
         $this->assertNameAndMessage($data);
         if (array_key_exists('document_ids', $data)) {
-            $data['document_ids'] = $this->stringList($data['document_ids'], 'document_ids', false);
+            $data['document_ids'] = $this->stringList(
+                $data['document_ids'],
+                'document_ids must contain non-empty string IDs',
+                'document_ids must be a non-empty array of IDs'
+            );
         }
         return $this->data($this->httpClient->patch(
             $this->envelopePath($envelopeId),
@@ -132,9 +136,11 @@ class EnvelopeResource extends AbstractResource
      */
     public function activities(string $envelopeId, int $page = 1, int $perPage = 20, string $sort = '-id'): array
     {
+        $query = $this->activityQuery($page, $perPage, $sort, 'Envelope activity sort must be id or -id');
+
         return $this->withPagination($this->httpClient->get(
             $this->envelopePath($envelopeId) . '/activities',
-            $this->activityQuery($page, $perPage, $sort)
+            $query
         ));
     }
 
@@ -332,9 +338,18 @@ class EnvelopeResource extends AbstractResource
         if (!is_string($data['id'] ?? null) || trim($data['id']) === '') {
             throw new ValidationException('Envelope document id is required');
         }
-        $data['signer_ids'] = $this->stringList($data['signer_ids'] ?? null, 'signer_ids', false);
+        $data['signer_ids'] = $this->stringList(
+            $data['signer_ids'] ?? null,
+            'signer_ids must contain non-empty string IDs',
+            'signer_ids must be a non-empty array of IDs'
+        );
         if (array_key_exists('copy_receiver_ids', $data)) {
-            $data['copy_receiver_ids'] = $this->stringList($data['copy_receiver_ids'], 'copy_receiver_ids');
+            $data['copy_receiver_ids'] = $this->stringList(
+                $data['copy_receiver_ids'],
+                'copy_receiver_ids must contain non-empty string IDs',
+                null,
+                'copy_receiver_ids must be a non-empty array of IDs'
+            );
         }
         $method = $data['method'] ?? AssignmentResource::METHOD_VIRTUAL;
         if (!in_array($method, [AssignmentResource::METHOD_VIRTUAL, AssignmentResource::METHOD_COLLECT], true)) {

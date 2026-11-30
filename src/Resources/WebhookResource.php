@@ -132,7 +132,7 @@ class WebhookResource extends AbstractResource
         bool $isActive = true
     ): array {
         $this->assertUrl($url, true);
-        $this->assertEmail($email, 'Webhook email must be valid');
+        $this->assertEmail($email, 'Webhook email must be valid', ['email' => $email]);
 
         return $this->saveSubscription($url, $email, $events, $isActive);
     }
@@ -243,7 +243,7 @@ class WebhookResource extends AbstractResource
             ? $current['events']
             : self::DEFAULT_EVENTS;
         $this->assertUrl($url);
-        $this->assertEmail($email, 'Webhook email must be valid');
+        $this->assertEmail($email, 'Webhook email must be valid', ['email' => $email]);
 
         return $this->saveSubscription($url, $email, $events, true);
     }
@@ -352,7 +352,7 @@ class WebhookResource extends AbstractResource
         bool $signingEnabled = false
     ): array {
         $this->assertUrl($url, true);
-        $this->assertEmail($email, 'Webhook email must be valid');
+        $this->assertEmail($email, 'Webhook email must be valid', ['email' => $email]);
 
         $payload = [
             'url' => $url,
@@ -473,10 +473,10 @@ class WebhookResource extends AbstractResource
             $this->assertUrl($changes['url'], true);
         }
         if (isset($changes['email'])) {
-            $this->assertEmail($changes['email'], 'Webhook email must be valid');
+            $this->assertEmail($changes['email'], 'Webhook email must be valid', ['email' => $changes['email']]);
         }
         if (isset($changes['events'])) {
-            $changes['events'] = $this->stringList($changes['events'], 'Webhook events');
+            $changes['events'] = $this->stringList($changes['events'], 'Webhook events must be non-empty strings', null, null, 'event');
         }
 
         $response = $this->httpClient->put($this->endpointPath($endpointId), $changes);
@@ -738,7 +738,7 @@ class WebhookResource extends AbstractResource
     {
         return $this->withPagination($this->httpClient->get(
             $this->accountPath('webhooks'),
-            $this->filterPaginationQuery($filters)
+            $this->filterPaginationQuery($filters, 'Webhook page and per-page filters must be integers')
         ));
     }
 
@@ -851,6 +851,6 @@ class WebhookResource extends AbstractResource
      */
     private function subscribedEvents(array $events): array
     {
-        return $events === [] ? self::DEFAULT_EVENTS : $this->stringList($events, 'Webhook events');
+        return $events === [] ? self::DEFAULT_EVENTS : $this->stringList($events, 'Webhook events must be non-empty strings', null, null, 'event');
     }
 }

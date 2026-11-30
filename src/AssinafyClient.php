@@ -608,8 +608,7 @@ class AssinafyClient
 
     /**
      * Validate all local input before creating the document, preventing avoidable
-     * orphan uploads when a signer description is malformed. Assignment options and steps
-     * use the same rules as {@see AssignmentResource::create()}.
+     * orphan uploads when a signer description is malformed.
      *
      * @param array<int, string|array<string, mixed>> $signers
      */
@@ -619,18 +618,83 @@ class AssinafyClient
             throw new \InvalidArgumentException('At least one signer is required');
         }
 
-        $entries = [];
         $references = [];
-        foreach ($signers as $index => $signer) {
+        $steps = [];
+        $stepCounts = [];
+        $digitalCertificateSteps = [];
+        foreach ($signers as $signer) {
+            $reference = null;
+            $step = 1;
             if (is_string($signer)) {
                 if (trim($signer) === '') {
                     throw new \InvalidArgumentException('Signer ID cannot be empty');
                 }
-                $entries[] = $signer;
                 $reference = 'id:' . $signer;
             } elseif (is_array($signer)) {
-                $entries[] = ['id' => 'workflow-signer-' . $index] + $signer;
-                $reference = $this->validateSignerObject($signer);
+                $id = $signer['id'] ?? null;
+                $name = $signer['full_name'] ?? $signer['name'] ?? null;
+                if ((!is_string($id) || trim($id) === '') && (!is_string($name) || trim($name) === '')) {
+                    throw new \InvalidArgumentException(
+                        'Each signer must contain a non-empty id, full_name, or name'
+                    );
+                }
+
+                $email = $signer['email'] ?? null;
+                if ($email !== null && (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false)) {
+                    throw new \InvalidArgumentException('Signer email must be valid');
+                }
+
+                $phone = $signer['whatsapp_phone_number'] ?? $signer['phone'] ?? null;
+                $normalizedPhone = null;
+                if ($phone !== null) {
+                    if (!is_string($phone)) {
+                        throw new \InvalidArgumentException('Signer phone number must be a string');
+                    }
+                    try {
+                        $normalizedPhone = SignerResource::normalizePhoneNumber($phone);
+                    } catch (ValidationException $e) {
+                        throw new \InvalidArgumentException($e->getMessage(), 0, $e);
+                    }
+                }
+
+                $contactRequirements = $this->validateWorkflowSignerOptions($signer);
+                if (array_key_exists('step', $signer)) {
+                    $steps[] = $signer['step'];
+                    $step = (int) $signer['step'];
+                }
+                if ($contactRequirements['digital_certificate']) {
+                    $digitalCertificateSteps[] = $step;
+                }
+
+                if (!is_string($id) || trim($id) === '') {
+                    if ($contactRequirements['digital_certificate']) {
+                        throw new \InvalidArgumentException(
+                            'Digital-certificate workflows require an existing signer ID; '
+                            . 'set government_id with signers()->update() first'
+                        );
+                    }
+                    if ($contactRequirements['identity_document']) {
+                        throw new \InvalidArgumentException(
+                            'Identity-document workflows require an existing signer ID with government_id set'
+                        );
+                    }
+                    if ($contactRequirements['email'] && $email === null) {
+                        throw new \InvalidArgumentException(
+                            'Email verification or notification requires the signer email'
+                        );
+                    }
+                    if ($contactRequirements['phone'] && $phone === null) {
+                        throw new \InvalidArgumentException(
+                            'WhatsApp verification or notification requires the signer phone number'
+                        );
+                    }
+                }
+
+                $reference = is_string($id) && trim($id) !== ''
+                    ? 'id:' . $id
+                    : ($email !== null
+                        ? 'email:' . strtolower($email)
+                        : ($normalizedPhone !== null ? 'phone:' . $normalizedPhone : null));
             } else {
                 throw new \InvalidArgumentException('Signer entries must be IDs or associative arrays');
             }
@@ -641,84 +705,108 @@ class AssinafyClient
             if ($reference !== null) {
                 $references[$reference] = true;
             }
+            $stepCounts[$step] = ($stepCounts[$step] ?? 0) + 1;
         }
 
-        try {
-            $this->assignments()->validateSigners($entries);
-        } catch (ValidationException $e) {
-            throw new \InvalidArgumentException($e->getMessage(), 0, $e);
+        if ($steps !== [] && count($steps) !== count($signers)) {
+            throw new \InvalidArgumentException('Either every signer must define a step or none may');
+        }
+        if ($steps !== []) {
+            $unique = array_values(array_unique($steps));
+            sort($unique);
+            foreach ($unique as $index => $step) {
+                if ($step !== $index + 1) {
+                    throw new \InvalidArgumentException(
+                        'Signer steps must be contiguous and start at 1'
+                    );
+                }
+            }
+        }
+        foreach ($digitalCertificateSteps as $step) {
+            if ($stepCounts[$step] > 1) {
+                throw new \InvalidArgumentException(
+                    'A digital-certificate signer must be alone in its signing step'
+                );
+            }
         }
     }
 
     /**
-     * Check the identity and contact data of one signer object; a signer without an ID
-     * must carry the contact its verification and notification channels use.
-     *
      * @param array<string, mixed> $signer
-     * @return string|null the duplicate-detection key
+     * @return array{email: bool, phone: bool, digital_certificate: bool, identity_document: bool}
      */
-    private function validateSignerObject(#[\SensitiveParameter] array $signer): ?string
+    private function validateWorkflowSignerOptions(#[\SensitiveParameter] array $signer): array
     {
-        $id = $signer['id'] ?? null;
-        $hasId = is_string($id) && trim($id) !== '';
-        $name = $signer['full_name'] ?? $signer['name'] ?? null;
-        if (!$hasId && (!is_string($name) || trim($name) === '')) {
-            throw new \InvalidArgumentException('Each signer must contain a non-empty id, full_name, or name');
+        if (isset($signer['sign_as']) && !in_array($signer['sign_as'], AssignmentResource::SIGNER_CAPACITIES, true)) {
+            throw new \InvalidArgumentException('Unknown signer capacity');
+        }
+        if (array_key_exists('embedded', $signer) && !in_array($signer['embedded'], [null, true, false, 1, 0], true)) {
+            throw new \InvalidArgumentException('Embedded must be a boolean, 1, 0 or null');
         }
 
-        $email = $signer['email'] ?? null;
-        if ($email !== null && (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false)) {
-            throw new \InvalidArgumentException('Signer email must be valid');
-        }
-
-        $phone = $signer['whatsapp_phone_number'] ?? $signer['phone'] ?? null;
-        if ($phone !== null && !is_string($phone)) {
-            throw new \InvalidArgumentException('Signer phone number must be a string');
-        }
-        try {
-            $phone = $phone === null ? null : SignerResource::normalizePhoneNumber($phone);
-        } catch (ValidationException $e) {
-            throw new \InvalidArgumentException($e->getMessage(), 0, $e);
-        }
-
-        if ($hasId) {
-            return 'id:' . $id;
-        }
-
+        $verification = $signer['verification_method'] ?? null;
         $notifications = $signer['notification_methods'] ?? null;
-        $channels = is_array($notifications) ? array_values($notifications) : null;
-        $verification = $signer['verification_method'] ?? $channels[0] ?? AssignmentResource::VERIFICATION_EMAIL;
+
         if (
-            in_array($verification, [
-                AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE,
-                AssignmentResource::VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC,
-            ], true)
+            $verification !== null
+            && !in_array(
+                $verification,
+                AssignmentResource::VERIFICATION_METHODS,
+                true
+            )
+        ) {
+            throw new \InvalidArgumentException('Unknown signer verification method');
+        }
+
+        if ($notifications !== null) {
+            if (!is_array($notifications)) {
+                throw new \InvalidArgumentException('Signer notification methods must be an array');
+            }
+            if (count($notifications) > 1) {
+                throw new \InvalidArgumentException('Only one signer notification method is allowed');
+            }
+            foreach ($notifications as $notification) {
+                if (!in_array($notification, AssignmentResource::NOTIFICATION_METHODS, true)) {
+                    throw new \InvalidArgumentException('Unknown signer notification method');
+                }
+            }
+        }
+
+        $notificationChannels = $notifications === null ? null : array_values($notifications);
+        if (
+            $verification !== null
+            && $notificationChannels !== null
+            && $notificationChannels !== []
+            && $verification !== AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE
+            && $verification !== AssignmentResource::VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC
+            && $verification !== $notificationChannels[0]
         ) {
             throw new \InvalidArgumentException(
-                'DigitalCertificate and IdDocumentFaceMatchBasic signers require an existing signer ID '
-                . 'whose government_id was set with signers()->update()'
+                'Signer verification and notification methods must match'
             );
         }
 
-        $channels ??= [
+        $verification ??= $notificationChannels[0] ?? AssignmentResource::VERIFICATION_EMAIL;
+        $notificationChannels ??= [
             $verification === AssignmentResource::VERIFICATION_WHATSAPP
                 ? AssignmentResource::NOTIFICATION_WHATSAPP
                 : AssignmentResource::NOTIFICATION_EMAIL,
         ];
-        $needsEmail = $verification === AssignmentResource::VERIFICATION_EMAIL
-            || in_array(AssignmentResource::NOTIFICATION_EMAIL, $channels, true);
-        $needsPhone = $verification === AssignmentResource::VERIFICATION_WHATSAPP
-            || in_array(AssignmentResource::NOTIFICATION_WHATSAPP, $channels, true);
-        if ($needsEmail && $email === null) {
-            throw new \InvalidArgumentException('Email verification or notification requires the signer email');
-        }
-        if ($needsPhone && $phone === null) {
-            throw new \InvalidArgumentException(
-                'WhatsApp verification or notification requires the signer phone number'
-            );
+
+        if (array_key_exists('step', $signer) && (!is_int($signer['step']) || $signer['step'] < 1)) {
+            throw new \InvalidArgumentException('Signer step must be a positive integer');
         }
 
-        return $email !== null ? 'email:' . strtolower($email) : ($phone !== null ? 'phone:' . $phone : null);
+        return [
+            'email' => $verification === AssignmentResource::VERIFICATION_EMAIL
+                || in_array(AssignmentResource::NOTIFICATION_EMAIL, $notificationChannels, true),
+            'phone' => $verification === AssignmentResource::VERIFICATION_WHATSAPP
+                || in_array(AssignmentResource::NOTIFICATION_WHATSAPP, $notificationChannels, true),
+            'digital_certificate' => $verification
+                === AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE,
+            'identity_document' => $verification
+                === AssignmentResource::VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC,
+        ];
     }
 
     private function validateExpiration(string $expiresAt): void
