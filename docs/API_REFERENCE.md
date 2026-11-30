@@ -12,15 +12,14 @@ See [INSTALLATION.md](INSTALLATION.md) for setup.
 The resource tables and focused references cover the production API operations, including
 [marketplace OAuth](#marketplace-oauth-oauthresource), [envelopes](ENVELOPES.md),
 [embedded signing](EMBEDDED_SIGNING.md), [workspace settings](WORKSPACE.md), and
-[signer delivery](SIGNER_DELIVERY.md) and [scheduled sends](SCHEDULED_SENDS.md). Working template-management routes and legacy social URL
-builders outside OpenAPI remain available.
+[signer delivery](SIGNER_DELIVERY.md) and [scheduled sends](SCHEDULED_SENDS.md). Working template-management routes outside
+OpenAPI remain available.
 
 Production: `https://api.assinafy.com.br/v1`; sandbox: `https://sandbox.assinafy.com.br/v1`.
 Statistics and notification preferences work in sandbox. Marketplace OAuth is deployed to
 production and sandbox (issuer `https://auth-sandbox.assinafy.com.br` there), and plan-gated
 features can differ between environments. Webhook endpoints and their signing secrets are deployed
-to production and sandbox. Two-factor authentication is production-only; sandbox answers those
-routes with a framework 404. Origin-level discovery
+to production and sandbox. Origin-level discovery
 uses a separate public client without the `/v1` prefix.
 
 ## Conventions
@@ -125,7 +124,6 @@ with `Retry-After` (seconds). The SDK never retries automatically; on `ApiExcept
 | Digital-certificate assignment | `DigitalCertificate` requires `method: virtual`, the account feature, a valid signer CPF or CNPJ in `government_id`, and an isolated signing step. The SDK rejects ordinary `collect` calls with stable validation code `digital_certificate_requires_virtual_assignment`. Template requests are forwarded; the API returns `400` when placed signer fields make the generated assignment `collect`. |
 | Digital-certificate signer gate | Call `confirmData()` with `has_accepted_terms: true` before `GET /sign`. The body accepts `email`, `whatsapp_phone_number` and `has_accepted_terms`; name and government ID must be set on the workspace signer before assignment creation. |
 | Template management | `TemplateResource::create()`, `get()`, `update()`, `delete()`, and `downloadPage()` use service routes absent from OpenAPI. They are marked **undocumented** below and may change independently of the specification. |
-| OAuth start/callback | `GET /auth/authenticate` and `GET /login-callback` are absent from OpenAPI. The SDK retains URL builders for legacy social authentication. Marketplace OAuth uses the authorization server described below. |
 | Signer document download | The route takes the signer access code and serves only `original` (`403` otherwise); the SDK rejects other artifacts locally. The signed copy reaches signers through `signerSession()->sendCertifiedCopy()` or `signerDocuments()->downloadFromToken()`. |
 
 
@@ -208,7 +206,6 @@ resources through `AssinafyClient` instead.
 | `tags(): TagResource` | Lazy, cached workspace-tag resource. |
 | `fields(): FieldResource` | Lazy, cached field resource. |
 | `webhooks(): WebhookResource` | Lazy, cached webhook-management resource. |
-| `auth(): AuthResource` | Lazy, cached authentication resource. |
 | `oauth(string $clientId, ?string $clientSecret = null): OAuthResource` | Marketplace OAuth resource for one registered application. Pass `null` as the secret for a public client. Deliberately **not** cached, so a rotated secret can never be served from a stale instance. Throws `ValidationException` on an empty client ID or a present-but-blank secret. |
 | `signerSession(): SignerSessionResource` | Lazy, cached signer-session resource. |
 | `signerDocuments(): SignerDocumentResource` | Lazy, cached signer-document resource. |
@@ -486,26 +483,11 @@ branch on `getErrors()['code'] === AssignmentResource::ERROR_DIGITAL_CERTIFICATE
 | `identityVerificationImage($documentId, $assignmentId, $signerId, $name)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification%2Fimages%2F%7Bname%7D) | Workspace | Path IDs and image name from the open review: `document_front`, `document_back`, `document_pdf`, `face`. | Raw JPEG/PNG/PDF bytes; provider evidence is unavailable after a decision. Not available to third-party OAuth applications, whatever their scopes. | 200; 401, 403, 404, 500 |
 | `reviewIdentityVerification($documentId, $assignmentId, $signerId, $decision, $note = null)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification%2Freview) | Workspace | JSON `{decision: "Approved"\|"Rejected", note?: string?}`; note max 2000 characters. Requires InReview and pending_signature/pending_identity_review. | Unwrapped `SignerIdentityReview`; rejection cancels the document and notifies all signers/copy receivers. Not available to third-party OAuth applications, whatever their scopes. | 200; 400, 401, 403, 404, 500 |
 
-## Authentication (`AuthResource`)
+## API keys and user sign-in
 
-Use `AssinafyClient::forAuth()` for public bootstrap operations and pass the login token explicitly when a protected bootstrap method needs it. Use `AssinafyClient::forBearer()` after an account ID is known to apply the token globally. Nullable token arguments fall back to configured API-key or global-Bearer authentication; they throw locally when both the argument and a public client's authentication are absent.
-
-| SDK method | Official operation | Auth | Request | SDK success return | Statuses |
-|---|---|---|---|---|---|
-| `login($email, $password)` | [`POST /v1/login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Flogin) | Public | Required JSON `{email, password}`. | Unwrapped `AuthSession`, or for a user with two-factor authentication the challenge `{mfa_required: true, mfa_token, methods: ["Totp"]}`; pass `mfa_token` to `verifyMfa()`. | `200; 400, 401 wrong credentials, 403 UserInactive, 500` |
-| `verifyMfa($mfaToken, $code)` | [`POST /v1/authentication/mfa/verify`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauthentication%2Fmfa%2Fverify) | Public | Required JSON `{mfa_token, code}`; `code` is a 6-digit authenticator code or a recovery code. The challenge is single-use and expires five minutes after login. | Unwrapped `AuthSession`. | `200; 400, 401, 500` |
-| `socialLogin($provider, $token, $hasAcceptedTerms)` | [`POST /v1/authentication/social-login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauthentication%2Fsocial-login) | Public | Required JSON `{provider: "google", token, has_accepted_terms}`. | Unwrapped `AuthSession`, or the same two-factor challenge as `login()`. | `200; 400, 500` |
-| `linkSocialLogin($provider, $token, $accessToken)` | [`POST /v1/auth/link-social-login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauth%2Flink-social-login) | Workspace | Required JSON `{provider: "google", token}`; optional Bearer token, otherwise configured API key. | Success envelope fields. | `200; 400, 401, 500` |
-| `socialLoginUrl($provider)` | Runtime-only `GET /v1/auth/authenticate` | Public | Builds `?authclient={provider}`; it does not request the redirect. Route is outside OpenAPI. | Absolute URL string only. Compatibility URL builder; distinct from marketplace OAuth. | Outside OpenAPI. |
-| `socialLoginCallbackUrl()` | Runtime-only `GET /v1/login-callback` | Public | Builds rather than requests the callback URL. Route is outside OpenAPI. | Absolute URL string only. | Outside OpenAPI; returns a URL without making a request. |
-| `changePassword(?string $accessToken, string $email, string $password, string $newPassword)` | [`PUT /v1/authentication/change-password`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Fchange-password) | Workspace | Required JSON `{email, password, new_password}`. A non-null token overrides configured auth; `null` uses it. | Unwrapped `{email}`. | `200; 400, 401, 403 email not the caller's, 500` |
-| `requestPasswordReset($email)` | [`PUT /v1/authentication/request-password-reset`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Frequest-password-reset) | Public | Required JSON `{email}`. | Unwrapped `{email}`. | `200; 400, 500` |
-| `resetPassword($email, $token, $newPassword)` | [`PUT /v1/authentication/reset-password`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Freset-password) | Public | Required body; schema requires `email` and `new_password`, while `token` is documented but not marked required. The SDK requires all three. | Unwrapped `{email}`. | `200; 400, 500` |
-
-API keys are created, read and revoked in the Assinafy app; the SDK has no API-key management methods.
-
-The two browser-facing GET routes are compatibility URL builders. They do not perform OAuth
-consent or exchange tokens. Use the marketplace integration described below for customer connections.
+The SDK authenticates with a workspace API key created in the Assinafy app, or with an OAuth 2.0
+access token from a marketplace application (see below). It has no login, password, two-factor or
+API-key management methods; users manage those in the Assinafy app.
 
 ## Marketplace OAuth (`OAuthResource`)
 
@@ -578,14 +560,6 @@ rather than retry.
 | `notificationPreferences(?string $accessToken = null)` | [`GET /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | No parameters; optional Bearer override. | Full unwrapped 13-key `NotificationPreferences` boolean map. Not available to third-party OAuth applications. | `200; 401, 403 OAuth application, 500`. |
 | `updateNotificationPreferences(array $preferences, ?string $accessToken = null)` | [`PUT /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | Non-empty partial JSON map containing any documented key with a boolean value; omitted keys remain unchanged. | Full unwrapped 13-key map. Not available to third-party OAuth applications. | `200; 400, 401, 403 OAuth application, 500`. |
 
-| `mfaMethods(?string $accessToken = null)` | [`GET /v1/users/self/mfa`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fmfa) | Workspace | No parameters; optional Bearer override. | Unwrapped `{methods: MfaMethod[], recovery_codes_remaining: integer}`. | `200; 401, 500` |
-| `startTotpEnrollment(?string $label = null, ?string $accessToken = null)` | [`POST /v1/users/self/mfa/totp`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Ftotp) | Workspace | Optional JSON `{label}`. | Unwrapped `{id, secret, provisioning_uri}`; the secret is returned only here. | `200; 401, 500` |
-| `confirmTotpEnrollment($methodId, $code, ?$password = null, ?$reauthCode = null, ?$accessToken = null)` | [`PUT /v1/users/self/mfa/totp/confirm`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Ftotp%2Fconfirm) | Workspace | Required JSON `{id, code}`; replacing a confirmed authenticator also needs `password` or `reauth_code`. | Unwrapped `{recovery_codes: string[]}`, shown only once. | `200; 400, 401, 404, 500` |
-| `regenerateRecoveryCodes(?$password = null, ?$code = null, ?$accessToken = null)` | [`POST /v1/users/self/mfa/recovery-codes`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Frecovery-codes) | Workspace | JSON `{password}` or `{code}`; the SDK requires one. A recovery code used here is consumed. | Unwrapped `{recovery_codes: string[]}` (ten codes); the previous set stops working. | `200; 400, 401, 500` |
-| `removeMfaMethod($methodId, ?$password = null, ?$code = null, ?$accessToken = null)` | [`DELETE /v1/users/self/mfa/{customId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Fusers%2Fself%2Fmfa%2F%7BcustomId%7D) | Workspace | JSON `{password}` or `{code}`; the SDK requires one. | Unwrapped `{is_mfa_enabled: boolean}`. Removing the last method also discards the recovery codes. | `200; 400, 401, 404, 500` |
-
-`MfaMethod` is `{id, type: "Totp", label, confirmed_at, last_used_at}`. Two-factor operations are
-deployed to production.
 
 All 13 preferences default to `true`. They control owner-facing document and contract email; welcome,
 password-reset, invitation, account-deletion, and other account/security emails are not
@@ -971,7 +945,6 @@ Operations above refer to the shared response schemas below. `?` means nullable.
 | `ErrorEnvelope` | `status: integer`, `message: string`, `data: object?`. |
 | `OAuthTokenRequest` | Required `grant_type`, `client_id`; authorization-code fields `code`, `redirect_uri`, `code_verifier`; refresh field `refresh_token`; optional `client_secret` for confidential clients and `resource`. Internal-only token exchange additionally uses `subject_token`, `subject_token_type`, `requested_token_type`; ordinary clients cannot use it and the SDK exposes no exchange helper for that grant. |
 | `OAuthRevokeRequest` | Required `token`, `client_id`; optional `token_type_hint: access_token\|refresh_token` and confidential-client `client_secret`. |
-| `AuthSession` | `access_token: string`, `user: AuthUser`, `accounts: AuthAccount[]`. |
 | `AuthUser` | `id`, `name`, `email`, `telephone?`, `government_id?`, `is_email_verified`, `has_accepted_terms`, `created_at`, `to_be_deleted_at?`. Dates are ISO-8601 date-times. |
 | `AuthAccount` | `id`, `name`, `roles: string[]`, `is_delete_allowed: boolean`, `created_at`. |
 | `NotificationPreferences` | 13 boolean keys: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`, `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`. All are returned and default to true. |

@@ -35,8 +35,8 @@ $client = AssinafyClient::create(
 ```
 
 Produção usa `Configuration::DEFAULT_BASE_URL`; credenciais de sandbox e produção são distintas.
-Para uma sessão de usuário, use `AssinafyClient::forAuth()`, `auth()->login()` e, quando houver
-`mfa_token`, `auth()->verifyMfa()`. Para um token Bearer já emitido, use `forBearer()`.
+Crie a chave de API no aplicativo Assinafy; para agir na conta de um cliente, use um aplicativo
+OAuth2 de marketplace (`oauth()`) e `forBearer()` com o token emitido.
 
 ## Fluxo completo do documento
 

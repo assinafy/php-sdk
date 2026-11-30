@@ -13,9 +13,9 @@ class Configuration
     public const SANDBOX_BASE_URL = 'https://sandbox.assinafy.com.br/v1';
 
     /**
-     * Sentinel placeholder used by {@see self::forPublic()} so the SDK can talk to
-     * unauthenticated endpoints (`/login`, `/authentication/*`, the public document
-     * routes) without forcing the caller to fabricate an API key / account ID.
+     * Sentinel placeholder used by {@see self::forPublic()} so the SDK can call the
+     * credential-free routes (signer-code, public document, embed exchange and OAuth)
+     * without forcing the caller to fabricate an API key / account ID.
      */
     private const PUBLIC_PLACEHOLDER = '__public__';
 
@@ -106,13 +106,12 @@ class Configuration
     }
 
     /**
-     * Configuration for the unauthenticated surface of the API.
-     *
-     * Use this when bootstrapping a session — e.g. before you have an API key:
+     * Configuration for the credential-free surface of the API: signer sessions authenticated
+     * by their access code, public document verification, embed exchange and marketplace OAuth.
      *
      * ```php
-     * $client = new AssinafyClient(Configuration::forPublic());
-     * $session = $client->auth()->login('user@example.com', 'secret');
+     * $public = new AssinafyClient(Configuration::forPublic());
+     * $verification = $public->documents()->verify($signatureHash);
      * ```
      *
      * The sentinel values are never sent over the network. Account-scoped resources

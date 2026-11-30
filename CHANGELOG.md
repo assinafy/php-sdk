@@ -30,7 +30,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
-- `auth()->generateApiKey()`, `getApiKey()` and `deleteApiKey()`. API keys are created, read and revoked in the Assinafy app.
+- `auth()` and `AuthResource`: login, two-factor login, social login and its URL builders, password change and reset, and API-key creation, reading and revocation. Integrations authenticate with an API key created in the Assinafy app or with a marketplace OAuth access token.
+- The `users()` two-factor methods `mfaMethods()`, `startTotpEnrollment()`, `confirmTotpEnrollment()`, `regenerateRecoveryCodes()` and `removeMfaMethod()`; users manage two-factor authentication in the Assinafy app.
 
 ## [2.10.0] - 2026-11-24
 

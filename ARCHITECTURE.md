@@ -29,7 +29,6 @@ assinafy-php-sdk/
 │   │   ├── AbstractResource.php
 │   │   ├── AccountResource.php
 │   │   ├── AssignmentResource.php
-│   │   ├── AuthResource.php
 │   │   ├── ContractResource.php
 │   │   ├── DocumentResource.php
 │   │   ├── EmbeddedSigningResource.php
@@ -96,11 +95,10 @@ $documents = $client->documents();
 $user = $client->users()->get();
 ```
 
-`AssinafyClient::forAuth()` creates a public client for login, password-reset, and public document
-operations. It sends neither `X-Api-Key` nor `Authorization`; protected
-bootstrap methods must receive the login token explicitly. Once an account ID is known,
+`AssinafyClient::forAuth()` creates a public client for signer-code, public document, embed
+exchange and OAuth operations. It sends neither `X-Api-Key` nor `Authorization`.
 `AssinafyClient::forBearer()` configures `Authorization: Bearer ...` once for every workspace
-resource. Account-scoped methods reject public configuration instead of sending placeholder
+resource, typically with a marketplace OAuth access token. Account-scoped methods reject public configuration instead of sending placeholder
 credentials.
 
 `AssinafyClient::oauth($clientId, $clientSecret)` builds the marketplace `OAuthResource` for one
@@ -111,8 +109,8 @@ stale instance. Token, revocation and userinfo travel over the configured transp
 different hosts, so the resource fetches each with a short-lived credential-free client obtained
 from an injectable factory. The application still owns consent, encrypted token storage and
 per-connection refresh locking — the SDK stores nothing and renews nothing. See
-[docs/OAUTH.md](docs/OAUTH.md). The legacy social URL builders on `AuthResource` are separate
-compatibility methods.
+[docs/OAUTH.md](docs/OAUTH.md). The SDK has no login, password, two-factor or API-key methods:
+integrations authenticate with an API key created in the Assinafy app or an OAuth access token.
 
 The high-level `uploadAndRequestSignatures()` workflow validates every signer description before
 uploading, applying the assignment resource's own signer rules through
@@ -134,7 +132,6 @@ Each resource extends `AbstractResource`, which centralizes account paths, path-
 |---|---|
 | `accounts()` | Account discovery and management, branding, and account statistics |
 | `assignments()` | Signature requests and Email/WhatsApp/DigitalCertificate/biometric estimates, identity reviews/evidence, resend, expiration resets, and WhatsApp history |
-| `auth()` | Login, social login, two-factor login, password flows, and legacy social URL builders |
 | `contracts()` | Document contract terms, amendment families, renewals, and terminations |
 | `documents()` | Document upload, retrieval, search, downloads (including `pades`), tags, verification, and template-driven creation |
 | `envelopes()` | Multi-document signer journeys, cost estimates, lifecycle and artifacts |

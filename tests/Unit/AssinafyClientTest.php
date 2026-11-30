@@ -8,7 +8,6 @@ use Assinafy\SDK\AssinafyClient;
 use Assinafy\SDK\Configuration;
 use Assinafy\SDK\Http\GuzzleHttpClient;
 use Assinafy\SDK\Resources\AssignmentResource;
-use Assinafy\SDK\Resources\AuthResource;
 use Assinafy\SDK\Resources\ContractResource;
 use Assinafy\SDK\Resources\DocumentResource;
 use Assinafy\SDK\Resources\FieldResource;
@@ -43,7 +42,6 @@ final class AssinafyClientTest extends TestCase
         $this->assertInstanceOf(TagResource::class, $client->tags());
         $this->assertInstanceOf(FieldResource::class, $client->fields());
         $this->assertInstanceOf(WebhookResource::class, $client->webhooks());
-        $this->assertInstanceOf(AuthResource::class, $client->auth());
         $this->assertInstanceOf(SignerSessionResource::class, $client->signerSession());
         $this->assertSame($client->signerDocuments(), $client->signerDocuments());
         $this->assertInstanceOf(SignerDocumentResource::class, $client->signerDocuments());
@@ -80,7 +78,7 @@ final class AssinafyClientTest extends TestCase
 
         $this->assertTrue($client->getConfig()->isPublic());
         $this->assertSame(Configuration::DEFAULT_BASE_URL, $client->getConfig()->getBaseUrl());
-        $this->assertInstanceOf(AuthResource::class, $client->auth());
+        $this->assertFalse(method_exists($client, 'auth'));
     }
 
     public function testForAuthAcceptsCustomBaseUrl(): void

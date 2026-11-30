@@ -9,7 +9,6 @@ use Assinafy\SDK\Http\GuzzleHttpClient;
 use Assinafy\SDK\Http\HttpClientInterface;
 use Assinafy\SDK\Resources\AccountResource;
 use Assinafy\SDK\Resources\AssignmentResource;
-use Assinafy\SDK\Resources\AuthResource;
 use Assinafy\SDK\Resources\ContractResource;
 use Assinafy\SDK\Resources\DocumentResource;
 use Assinafy\SDK\Resources\EmbeddedSigningResource;
@@ -49,7 +48,6 @@ class AssinafyClient
     private ?TagResource $tags = null;
     private ?FieldResource $fields = null;
     private ?WebhookResource $webhooks = null;
-    private ?AuthResource $auth = null;
     private ?SignerSessionResource $signerSession = null;
     private ?SignerDocumentResource $signerDocuments = null;
     private ?WebhookEventParser $webhookEvents = null;
@@ -103,13 +101,10 @@ class AssinafyClient
     }
 
     /**
-     * Build a client for the unauthenticated surface of the API — the place where
-     * you don't yet have an API key.
-     *
-     * Lets you call `$client->auth()->login(...)`, `requestPasswordReset(...)`,
-     * `resetPassword(...)`, `socialLogin(...)`, and the public document endpoints
-     * (`verify`, `publicInfo`, `sendToken`) without having to fabricate credentials
-     * just to satisfy the Configuration constructor.
+     * Build a client for the credential-free surface of the API, without fabricating
+     * credentials: signer sessions authenticated by their access code, public document
+     * routes (`verify`, `publicInfo`, `sendToken`), embed exchange and marketplace OAuth
+     * (`oauth($clientId, $clientSecret)`).
      *
      * Calling an account-scoped resource on a public client (e.g. `$client->signers()->list()`)
      * raises a `\RuntimeException` with a clear message — see {@see Configuration::forPublic()}.
@@ -133,9 +128,9 @@ class AssinafyClient
     /**
      * Accounts (workspaces).
      *
-     * `accounts()->list()` and `accounts()->create()` are not account-scoped. On a client built
-     * with {@see self::forAuth()}, pass the Bearer token returned by `auth()->login()`. The
-     * remaining methods act on the configured account using its API key or global Bearer token.
+     * `accounts()->list()` and `accounts()->create()` are not account-scoped; on a client built
+     * with {@see self::forAuth()}, pass a user Bearer token explicitly. The remaining methods act
+     * on the configured account using its API key or Bearer token.
      */
     public function accounts(): AccountResource
     {
@@ -288,21 +283,6 @@ class AssinafyClient
         }
 
         return $this->webhooks;
-    }
-
-    /**
-     * Authentication: login, social login, two-factor login and password flows.
-     *
-     * Mostly used on a client built with {@see self::forAuth()}, before any workspace
-     * credential exists.
-     */
-    public function auth(): AuthResource
-    {
-        if ($this->auth === null) {
-            $this->auth = new AuthResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->auth;
     }
 
     /**

@@ -6,9 +6,13 @@ Use the documentation shipped with the installed tag; `main` may include unrelea
 
 ## Upgrading to 3.0.0
 
-Update the constraint to `^3.0`. `auth()->generateApiKey()`, `getApiKey()` and `deleteApiKey()`
-are removed: create, inspect and revoke API keys in the Assinafy app and load the key from your
-secret store. Every other public method keeps its signature; `documents()->cancel()`,
+Update the constraint to `^3.0`. The SDK no longer covers user sign-in or credential management:
+`auth()` and its `AuthResource` (login, two-factor login, social login and its URL builders,
+password change and reset, and API-key creation, reading and revocation) are removed, as are the
+`users()` two-factor methods `mfaMethods()`, `startTotpEnrollment()`, `confirmTotpEnrollment()`,
+`regenerateRecoveryCodes()` and `removeMfaMethod()`. Authenticate with an API key created in the
+Assinafy app, or with a marketplace OAuth access token (`oauth()` and `forBearer()`); users manage
+passwords, two-factor methods and keys in the app. Every other public method keeps its signature; `documents()->cancel()`,
 `ApiException::getErrorCode()` and four webhook event constants are additions. Review these
 behaviour changes:
 
@@ -296,15 +300,10 @@ Remove positional `webhookSecret` arguments from `Configuration` and `AssinafyCl
 `getWebhookSecret()` is unavailable. The legacy `webhook_secret` array key is accepted and ignored.
 Supply an API key or a global Bearer token, never both.
 
-Use `AssinafyClient::forAuth()` for public authentication. Discover accounts by passing the login
-or OAuth access token to `accounts()->list($token)`, then construct
-`AssinafyClient::forBearer($token, $accountId)`. Nullable per-call token arguments fall back to the
-configured API key or global Bearer credential. An unauthenticated public client must receive an
-explicit token for protected bootstrap operations.
-
-`changePassword(null, $email, $currentPassword, $newPassword)` uses configured authentication;
-API keys are managed in the Assinafy app. Password changes should target a disposable user during
-testing. Do not log token or password responses. Legacy social URL builders are separate from marketplace OAuth authorization.
+Authenticate with an API key created in the Assinafy app, or with a marketplace OAuth access token
+through `AssinafyClient::forBearer($token, $accountId)`. Use `AssinafyClient::forAuth()` for the
+credential-free signer, public document, embed exchange and OAuth routes. Nullable per-call token
+arguments fall back to the configured API key or global Bearer credential. Do not log tokens.
 
 ## Webhook handling
 

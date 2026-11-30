@@ -36,8 +36,8 @@ $client = AssinafyClient::create(
 ```
 
 Production uses `Configuration::DEFAULT_BASE_URL`; sandbox and production credentials are distinct.
-For a user session, use `AssinafyClient::forAuth()`, `auth()->login()` and, when it returns an
-`mfa_token`, `auth()->verifyMfa()`. For an already issued Bearer token, use `forBearer()`.
+Create the API key in the Assinafy app; to act in a customer's workspace, use a marketplace
+OAuth2 application (`oauth()`) and `forBearer()` with the issued token.
 
 ## Complete document flow
 

@@ -498,48 +498,19 @@ $terminated = $client->contracts()->terminate($documentId, [
 document. `related()` always returns the root with its `amendments`. Document responses expose
 `has_contract`; contract changes and lifecycle alerts use the `document_contract_*` webhook events.
 
-## Public authentication
+## Public client
 
-Use a public client before an API key exists:
+Signer sessions, public document routes, embed exchange and marketplace OAuth need no workspace
+credential. Use a public client for them:
 
 ```php
 $publicClient = AssinafyClient::forAuth(Configuration::SANDBOX_BASE_URL);
 ```
 
-For marketplace connections, see [Marketplace OAuth](#marketplace-oauth) below and the full
-[OAuth guide](OAUTH.md). The legacy `socialLoginUrl()` and `socialLoginCallbackUrl()` URL builders
-are separate from authorization-code/PKCE integration.
-
-For password login, load both values from secret input and never commit them:
-
-```php
-$session = $publicClient->auth()->login(
-    requiredEnv('ASSINAFY_LOGIN_EMAIL'),
-    requiredEnv('ASSINAFY_LOGIN_PASSWORD'),
-);
-
-$accessToken = $session['access_token'];
-```
-
-Use the explicit token while discovering accounts, then configure it globally for every
-workspace resource:
-
-```php
-$accounts = $publicClient->accounts()->list($accessToken);
-
-$bearerClient = AssinafyClient::forBearer(
-    accessToken: $accessToken,
-    accountId: $accounts['data'][0]['id'],
-    baseUrl: Configuration::SANDBOX_BASE_URL,
-);
-
-$authenticatedUser = $bearerClient->users()->get();
-$bearerDocuments = $bearerClient->documents()->list(page: 1, perPage: 20);
-```
-
-`users()->get()` normalizes both an `AuthUser` response and the wrapped
-`{user: AuthUser, accounts: AuthAccount[]}` form, so `$authenticatedUser` is always the user
-object. Continue using `accounts()->list()` for account discovery.
+Workspaces authenticate with an API key created in the Assinafy app. To act in a customer's
+workspace, use [Marketplace OAuth](#marketplace-oauth) and build `AssinafyClient::forBearer()` with
+the issued access token and the workspace it authorizes. Login, passwords and two-factor settings
+are managed in the Assinafy app, not through the SDK.
 
 ## Marketplace OAuth
 
@@ -689,7 +660,7 @@ unchanged. Account and security email such as welcome messages, password resets,
 account deletion cannot be disabled here. Both methods are available in sandbox and production:
 
 ```php
-$preferences = $bearerClient->users()->notificationPreferences();
+$preferences = $client->users()->notificationPreferences();
 // [
 //     'DocumentCompleted' => true,
 //     'SignerDeclined' => true,
@@ -706,28 +677,12 @@ $preferences = $bearerClient->users()->notificationPreferences();
 //     'ContractRenewed' => true,
 // ]
 
-$updatedPreferences = $bearerClient->users()->updateNotificationPreferences([
+$updatedPreferences = $client->users()->updateNotificationPreferences([
     'DocumentAboutToExpire' => false,
     'SignerWhatsappFailed' => true,
 ]);
 // The response is the same complete 13-key boolean map.
 ```
-
-API keys are created, read and revoked in the Assinafy app; the SDK only uses them. The password
-change accepts a nullable per-call token. Pass `null` to fall back to the API key or global Bearer
-token configured on the client; pass `$accessToken` when using `forAuth()`:
-
-```php
-// This changes a credential. Run it only for a disposable sandbox user.
-$bearerClient->auth()->changePassword(
-    null,
-    requiredEnv('ASSINAFY_LOGIN_EMAIL'),
-    requiredEnv('ASSINAFY_LOGIN_PASSWORD'),
-    requiredEnv('ASSINAFY_LOGIN_NEW_PASSWORD'),
-);
-```
-
-Changing a password requires a disposable user, password control and a recovery plan.
 
 ## Public document send-token
 
@@ -922,26 +877,6 @@ held and probes the oldest missed event on the published backoff. A successful p
 retry lifts the hold and drains the backlog oldest first. Dispatch entries remain available for
 seven days. The subscription methods `register()`, `get()`, `deactivate()` and `activate()` act on
 the account's oldest endpoint.
-
-## Two-factor login
-
-```php
-$public = AssinafyClient::forAuth(Configuration::DEFAULT_BASE_URL);
-$session = $public->auth()->login('developer@example.test', requiredEnv('ASSINAFY_PASSWORD'));
-
-if (isset($session['mfa_token'])) {
-    $session = $public->auth()->verifyMfa($session['mfa_token'], requiredEnv('ASSINAFY_TOTP_CODE'));
-}
-
-$token = $session['access_token'];
-$users = $public->users();
-
-$enrollment = $users->startTotpEnrollment('Work phone', $token);   // render provisioning_uri as a QR code
-$codes = $users->confirmTotpEnrollment($enrollment['id'], requiredEnv('ASSINAFY_TOTP_CODE'), accessToken: $token);
-// Show $codes['recovery_codes'] once; they cannot be read again.
-
-$status = $users->mfaMethods($token);   // ['methods' => [...], 'recovery_codes_remaining' => 10]
-```
 
 ## Logging and redaction
 

@@ -515,13 +515,8 @@ class GuzzleHttpClient implements HttpClientInterface
 
         if (
             in_array($route, [
-                'POST login',
                 'POST oauth/token',
                 'POST oauth/revoke',
-                'POST authentication/social-login',
-                'POST authentication/mfa/verify',
-                'PUT authentication/request-password-reset',
-                'PUT authentication/reset-password',
                 'GET sign',
                 'GET sign/theme',
                 'GET sign/logo',

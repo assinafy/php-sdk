@@ -303,7 +303,7 @@ final class GuzzleHttpClientTest extends TestCase
             new GuzzleResponse(200, [], '{"status":200,"data":{}}'),
         ]);
 
-        $client->post('authentication/mfa/verify', ['mfa_token' => 't', 'code' => '123456']);
+        $client->post('embed/sessions/session-token/exchange', ['parent_origin' => 'https://app.example.com']);
         $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
 
         $client->get('public/documents/d1');
@@ -320,7 +320,7 @@ final class GuzzleHttpClientTest extends TestCase
             $this->lastRequest()->getHeaderLine('User-Agent')
         );
 
-        $client->post('login', ['email' => 'a@example.com', 'password' => 'secret']);
+        $client->post('verify', ['signer-access-code' => 'signer-code', 'verification-code' => '123456']);
         $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
         $this->assertSame(
             'Assinafy-PHP-SDK/v' . Configuration::SDK_VERSION,
@@ -965,7 +965,7 @@ final class GuzzleHttpClientTest extends TestCase
             $logger
         );
 
-        $client->post('login', ['email' => 'request-pii@example.com', 'password' => 'hunter2'], [
+        $client->post('accounts/account/signers', ['email' => 'request-pii@example.com', 'password' => 'hunter2'], [
             'Authorization' => 'Bearer bearer-secret-value',
         ]);
 
