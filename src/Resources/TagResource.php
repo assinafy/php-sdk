@@ -53,10 +53,12 @@ class TagResource extends AbstractResource
         $filters = $search !== null && $search !== '' ? ['search' => $search] : [];
         $tags = [];
         $page = 1;
+        $pageCount = null;
         do {
             $response = $this->httpClient->get($this->accountPath('tags'), $this->paginationQuery($page, 50, $filters));
-            $tags = array_merge($tags, array_values($this->extractData($response->getData() ?? [])));
-            $pageCount = $this->withPagination($response)['pagination']['page_count'] ?? 1;
+            $tags = array_merge($tags, array_values($this->data($response)));
+            // The first page's count bounds the loop, so a growing count cannot keep it running.
+            $pageCount ??= $this->withPagination($response)['pagination']['page_count'] ?? 1;
         } while ($page++ < $pageCount);
 
         return $tags;
@@ -106,7 +108,7 @@ class TagResource extends AbstractResource
 
         $response = $this->httpClient->post($this->accountPath('tags'), $payload);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -166,7 +168,7 @@ class TagResource extends AbstractResource
 
         $response = $this->httpClient->put($this->accountPath("tags/{$tagId}"), $data);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -202,7 +204,7 @@ class TagResource extends AbstractResource
 
         $response = $this->httpClient->delete($this->accountPath("tags/{$tagId}"), [], $query);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     private function assertName(string $name): void

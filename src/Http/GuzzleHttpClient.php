@@ -469,10 +469,13 @@ class GuzzleHttpClient implements HttpClientInterface
             );
         }
 
+        // A signer access code may arrive in the query array or inline in the URI.
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $inlineQuery);
         $credentialless = self::isCredentiallessRequest(
             $method,
             $uri,
-            is_array($options['query'] ?? null) && isset($options['query']['signer-access-code'])
+            isset($inlineQuery['signer-access-code'])
+                || (is_array($options['query'] ?? null) && isset($options['query']['signer-access-code']))
         );
         foreach ($this->defaultHeaders as $name => $value) {
             if (

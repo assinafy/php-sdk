@@ -384,6 +384,20 @@ final class GuzzleHttpClientTest extends TestCase
         $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
     }
 
+    public function testAnInlineSignerCodeAlsoStripsWorkspaceCredentials(): void
+    {
+        $client = $this->client([
+            new GuzzleResponse(200, [], '{"status":200,"data":{"success":true}}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+        ]);
+
+        $client->post('accounts/acc/fields/f1/validate?signer-access-code=code', ['value' => 'x']);
+        $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
+
+        $client->get('signers/s1/documents?signer-access-code=code');
+        $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
+    }
+
     public function testAccountFieldValidationUsesTheSignerCodeInsteadOfTheWorkspaceCredential(): void
     {
         $client = $this->client([

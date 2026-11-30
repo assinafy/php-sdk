@@ -110,13 +110,15 @@ final class ContractResourceTest extends TestCase
         $this->assertNull($this->http->lastCall()['body']);
     }
 
-    public function testRenewRequiresTermOrEndDateBeforeAnyRequest(): void
+    public function testRenewRejectsMissingOrInvalidTermAndEndDateBeforeAnyRequest(): void
     {
-        $this->expectException(ValidationException::class);
-        try {
-            $this->contracts->renew('doc1', ['value' => 126000, 'end_date' => '']);
-        } finally {
-            $this->assertSame([], $this->http->calls);
+        foreach ([['value' => 126000, 'end_date' => ''], ['term' => 0], ['term' => '1'], ['end_date' => []]] as $data) {
+            try {
+                $this->contracts->renew('doc1', $data);
+                $this->fail('Invalid renewal accepted: ' . json_encode($data));
+            } catch (ValidationException) {
+                $this->assertSame([], $this->http->calls);
+            }
         }
     }
 

@@ -40,7 +40,7 @@ class EnvelopeResource extends AbstractResource
      */
     public function get(string $envelopeId): array
     {
-        return $this->extractData($this->httpClient->get($this->envelopePath($envelopeId))->getData() ?? []);
+        return $this->data($this->httpClient->get($this->envelopePath($envelopeId)));
     }
 
     /**
@@ -58,11 +58,11 @@ class EnvelopeResource extends AbstractResource
     public function create(#[\SensitiveParameter] array $data, ?string $idempotencyKey = null): array
     {
         $data = $this->creationPayload($data);
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->accountPath('envelopes'),
             $data,
-            $idempotencyKey === null ? [] : ['Idempotency-Key' => $idempotencyKey]
-        )->getData() ?? []);
+            $this->idempotencyHeaders($idempotencyKey)
+        ));
     }
 
     /**
@@ -76,10 +76,10 @@ class EnvelopeResource extends AbstractResource
      */
     public function estimateCost(#[\SensitiveParameter] array $data): array
     {
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->accountPath('envelopes/estimate-cost'),
             $this->creationPayload($data)
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -98,12 +98,12 @@ class EnvelopeResource extends AbstractResource
         }
         $this->assertNameAndMessage($data);
         if (array_key_exists('document_ids', $data)) {
-            $data['document_ids'] = $this->idList($data['document_ids'], 'document_ids');
+            $data['document_ids'] = $this->stringList($data['document_ids'], 'document_ids', false);
         }
-        return $this->extractData($this->httpClient->patch(
+        return $this->data($this->httpClient->patch(
             $this->envelopePath($envelopeId),
             $data
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -114,7 +114,7 @@ class EnvelopeResource extends AbstractResource
      */
     public function delete(string $envelopeId): array
     {
-        return $this->extractData($this->httpClient->delete($this->envelopePath($envelopeId))->getData() ?? []);
+        return $this->data($this->httpClient->delete($this->envelopePath($envelopeId)));
     }
 
     /**
@@ -132,12 +132,9 @@ class EnvelopeResource extends AbstractResource
      */
     public function activities(string $envelopeId, int $page = 1, int $perPage = 20, string $sort = '-id'): array
     {
-        if (!in_array($sort, ['id', '-id'], true)) {
-            throw new ValidationException('Envelope activity sort must be id or -id');
-        }
         return $this->withPagination($this->httpClient->get(
             $this->envelopePath($envelopeId) . '/activities',
-            $this->paginationQuery($page, $perPage, ['sort' => $sort])
+            $this->activityQuery($page, $perPage, $sort)
         ));
     }
 
@@ -166,7 +163,7 @@ class EnvelopeResource extends AbstractResource
      */
     public function cancel(string $envelopeId): array
     {
-        return $this->extractData($this->httpClient->put($this->envelopePath($envelopeId) . '/cancel')->getData() ?? []);
+        return $this->data($this->httpClient->put($this->envelopePath($envelopeId) . '/cancel'));
     }
 
     /**
@@ -179,9 +176,9 @@ class EnvelopeResource extends AbstractResource
      */
     public function resend(string $envelopeId, string $signerId): array
     {
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             $this->envelopePath($envelopeId) . '/signers/' . $this->pathSegment($signerId, 'signer ID') . '/resend'
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -198,10 +195,10 @@ class EnvelopeResource extends AbstractResource
      */
     public function addDocument(string $envelopeId, #[\SensitiveParameter] array $document): array
     {
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->envelopePath($envelopeId) . '/documents',
             $this->documentPayload($document)
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -214,9 +211,9 @@ class EnvelopeResource extends AbstractResource
      */
     public function removeDocument(string $envelopeId, string $documentId): array
     {
-        return $this->extractData($this->httpClient->delete(
+        return $this->data($this->httpClient->delete(
             $this->envelopePath($envelopeId) . '/documents/' . $this->pathSegment($documentId, 'document ID')
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -233,10 +230,10 @@ class EnvelopeResource extends AbstractResource
      */
     public function estimateResendCost(string $envelopeId, string $signerId): array
     {
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->envelopePath($envelopeId) . '/signers/' . $this->pathSegment($signerId, 'signer ID')
             . '/estimate-resend-cost'
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -260,10 +257,10 @@ class EnvelopeResource extends AbstractResource
         $data = $this->creationPayload($data);
         $data['send_at'] = $sendAt;
 
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->accountPath('scheduled-sends'),
             $data
-        )->getData() ?? []);
+        ));
     }
 
     private function envelopePath(string $envelopeId): string
@@ -335,14 +332,15 @@ class EnvelopeResource extends AbstractResource
         if (!is_string($data['id'] ?? null) || trim($data['id']) === '') {
             throw new ValidationException('Envelope document id is required');
         }
-        $data['signer_ids'] = $this->idList($data['signer_ids'] ?? null, 'signer_ids');
+        $data['signer_ids'] = $this->stringList($data['signer_ids'] ?? null, 'signer_ids', false);
         if (array_key_exists('copy_receiver_ids', $data)) {
-            $data['copy_receiver_ids'] = $this->idList($data['copy_receiver_ids'], 'copy_receiver_ids', true);
+            $data['copy_receiver_ids'] = $this->stringList($data['copy_receiver_ids'], 'copy_receiver_ids');
         }
-        if (!in_array($data['method'] ?? 'virtual', ['virtual', 'collect'], true)) {
+        $method = $data['method'] ?? AssignmentResource::METHOD_VIRTUAL;
+        if (!in_array($method, [AssignmentResource::METHOD_VIRTUAL, AssignmentResource::METHOD_COLLECT], true)) {
             throw new ValidationException('Envelope document method must be virtual or collect');
         }
-        if (($data['method'] ?? 'virtual') === 'collect' && empty($data['entries'])) {
+        if ($method === AssignmentResource::METHOD_COLLECT && empty($data['entries'])) {
             throw new ValidationException('Collect documents require entries');
         }
         if (array_key_exists('entries', $data)) {
@@ -359,19 +357,5 @@ class EnvelopeResource extends AbstractResource
             unset($entry);
         }
         return $data;
-    }
-
-    /** @return list<string> */
-    private function idList(mixed $ids, string $name, bool $allowEmpty = false): array
-    {
-        if (!is_array($ids) || (!$allowEmpty && $ids === [])) {
-            throw new ValidationException($name . ' must be a non-empty array of IDs');
-        }
-        foreach ($ids as $id) {
-            if (!is_string($id) || trim($id) === '') {
-                throw new ValidationException($name . ' must contain non-empty string IDs');
-            }
-        }
-        return array_values($ids);
     }
 }

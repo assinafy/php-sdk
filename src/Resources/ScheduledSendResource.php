@@ -45,9 +45,9 @@ class ScheduledSendResource extends AbstractResource
      */
     public function cancel(string $scheduledSendId): array
     {
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             $this->accountPath('scheduled-sends/' . $this->pathSegment($scheduledSendId, 'scheduled send ID') . '/cancel')
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -65,8 +65,8 @@ class ScheduledSendResource extends AbstractResource
      */
     public function sendNow(string $scheduledSendId): array
     {
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             $this->accountPath('scheduled-sends/' . $this->pathSegment($scheduledSendId, 'scheduled send ID') . '/send')
-        )->getData() ?? []);
+        ));
     }
 }

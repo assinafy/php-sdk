@@ -32,14 +32,12 @@ class EmbeddedSigningResource extends AbstractResource
      */
     public function createSession(string $documentId, string $assignmentId, string $signerId): array
     {
-        $this->bearerHeaders(null);
+        $this->requireWorkspaceCredentials();
         $response = $this->httpClient->post(
-            'documents/' . $this->pathSegment($documentId, 'document ID')
-            . '/assignments/' . $this->pathSegment($assignmentId, 'assignment ID')
-            . '/signers/' . $this->pathSegment($signerId, 'signer ID') . '/embed-sessions'
+            $this->assignmentSignerPath($documentId, $assignmentId, $signerId) . '/embed-sessions'
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -71,6 +69,6 @@ class EmbeddedSigningResource extends AbstractResource
             $parentOrigin === null ? null : ['parent_origin' => $parentOrigin]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 }

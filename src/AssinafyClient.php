@@ -134,11 +134,7 @@ class AssinafyClient
      */
     public function accounts(): AccountResource
     {
-        if ($this->accounts === null) {
-            $this->accounts = new AccountResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->accounts;
+        return $this->accounts ??= new AccountResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -149,11 +145,7 @@ class AssinafyClient
      */
     public function documents(): DocumentResource
     {
-        if ($this->documents === null) {
-            $this->documents = new DocumentResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->documents;
+        return $this->documents ??= new DocumentResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -164,11 +156,7 @@ class AssinafyClient
      */
     public function contracts(): ContractResource
     {
-        if ($this->contracts === null) {
-            $this->contracts = new ContractResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->contracts;
+        return $this->contracts ??= new ContractResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -178,11 +166,7 @@ class AssinafyClient
      */
     public function envelopes(): EnvelopeResource
     {
-        if ($this->envelopes === null) {
-            $this->envelopes = new EnvelopeResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->envelopes;
+        return $this->envelopes ??= new EnvelopeResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -193,21 +177,13 @@ class AssinafyClient
      */
     public function signers(): SignerResource
     {
-        if ($this->signers === null) {
-            $this->signers = new SignerResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->signers;
+        return $this->signers ??= new SignerResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /** Manage scheduled sends; API key or OAuth documents:write. No request until a resource method is called. */
     public function scheduledSends(): ScheduledSendResource
     {
-        if ($this->scheduledSends === null) {
-            $this->scheduledSends = new ScheduledSendResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->scheduledSends;
+        return $this->scheduledSends ??= new ScheduledSendResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -218,11 +194,7 @@ class AssinafyClient
      */
     public function assignments(): AssignmentResource
     {
-        if ($this->assignments === null) {
-            $this->assignments = new AssignmentResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->assignments;
+        return $this->assignments ??= new AssignmentResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -233,11 +205,7 @@ class AssinafyClient
      */
     public function templates(): TemplateResource
     {
-        if ($this->templates === null) {
-            $this->templates = new TemplateResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->templates;
+        return $this->templates ??= new TemplateResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -248,11 +216,7 @@ class AssinafyClient
      */
     public function tags(): TagResource
     {
-        if ($this->tags === null) {
-            $this->tags = new TagResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->tags;
+        return $this->tags ??= new TagResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -263,11 +227,7 @@ class AssinafyClient
      */
     public function fields(): FieldResource
     {
-        if ($this->fields === null) {
-            $this->fields = new FieldResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->fields;
+        return $this->fields ??= new FieldResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -278,11 +238,7 @@ class AssinafyClient
      */
     public function webhooks(): WebhookResource
     {
-        if ($this->webhooks === null) {
-            $this->webhooks = new WebhookResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->webhooks;
+        return $this->webhooks ??= new WebhookResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -323,11 +279,7 @@ class AssinafyClient
     /** Embedded signing session URLs and their single-use exchange; no request on access. */
     public function embeddedSigning(): EmbeddedSigningResource
     {
-        if ($this->embeddedSigning === null) {
-            $this->embeddedSigning = new EmbeddedSigningResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->embeddedSigning;
+        return $this->embeddedSigning ??= new EmbeddedSigningResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -338,11 +290,7 @@ class AssinafyClient
      */
     public function signerSession(): SignerSessionResource
     {
-        if ($this->signerSession === null) {
-            $this->signerSession = new SignerSessionResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->signerSession;
+        return $this->signerSession ??= new SignerSessionResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -353,11 +301,7 @@ class AssinafyClient
      */
     public function signerDocuments(): SignerDocumentResource
     {
-        if ($this->signerDocuments === null) {
-            $this->signerDocuments = new SignerDocumentResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->signerDocuments;
+        return $this->signerDocuments ??= new SignerDocumentResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -365,11 +309,7 @@ class AssinafyClient
      */
     public function users(): UserResource
     {
-        if ($this->users === null) {
-            $this->users = new UserResource($this->httpClient, $this->config, $this->loggerProxy);
-        }
-
-        return $this->users;
+        return $this->users ??= new UserResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**
@@ -380,11 +320,7 @@ class AssinafyClient
      */
     public function webhookEvents(): WebhookEventParser
     {
-        if ($this->webhookEvents === null) {
-            $this->webhookEvents = new WebhookEventParser();
-        }
-
-        return $this->webhookEvents;
+        return $this->webhookEvents ??= new WebhookEventParser();
     }
 
     /**

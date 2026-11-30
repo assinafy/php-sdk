@@ -119,7 +119,7 @@ class AccountResource extends AbstractResource
             $expand === null ? [] : ['expand' => $expand]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -137,7 +137,7 @@ class AccountResource extends AbstractResource
      */
     public function notificationPolicy(): array
     {
-        return $this->extractData($this->httpClient->get($this->accountPath('notification-policy'))->getData() ?? []);
+        return $this->data($this->httpClient->get($this->accountPath('notification-policy')));
     }
 
     /**
@@ -166,10 +166,10 @@ class AccountResource extends AbstractResource
                 throw new ValidationException('Invalid notification policy field or value');
             }
         }
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             $this->accountPath('notification-policy'),
             $changes
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -182,7 +182,7 @@ class AccountResource extends AbstractResource
      */
     public function usage(): array
     {
-        return $this->extractData($this->httpClient->get($this->accountPath('usage'))->getData() ?? []);
+        return $this->data($this->httpClient->get($this->accountPath('usage')));
     }
 
     /**
@@ -194,7 +194,7 @@ class AccountResource extends AbstractResource
      */
     public function embedOrigins(): array
     {
-        return $this->extractData($this->httpClient->get($this->accountPath('embed-origins'))->getData() ?? []);
+        return $this->data($this->httpClient->get($this->accountPath('embed-origins')));
     }
 
     /**
@@ -208,10 +208,10 @@ class AccountResource extends AbstractResource
     public function addEmbedOrigin(string $origin): array
     {
         $this->assertEmbedOrigin($origin);
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->accountPath('embed-origins'),
             ['origin' => $origin]
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -225,10 +225,10 @@ class AccountResource extends AbstractResource
     public function updateEmbedOrigin(string $originId, string $origin): array
     {
         $this->assertEmbedOrigin($origin);
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             $this->accountPath('embed-origins/' . $this->pathSegment($originId, 'origin ID')),
             ['origin' => $origin]
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -239,9 +239,9 @@ class AccountResource extends AbstractResource
      */
     public function deleteEmbedOrigin(string $originId): array
     {
-        return $this->extractData($this->httpClient->delete(
+        return $this->data($this->httpClient->delete(
             $this->accountPath('embed-origins/' . $this->pathSegment($originId, 'origin ID'))
-        )->getData() ?? []);
+        ));
     }
 
     private function assertEmbedOrigin(string $origin): void
@@ -321,7 +321,7 @@ class AccountResource extends AbstractResource
             $this->bearerHeaders($accessToken)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -381,7 +381,7 @@ class AccountResource extends AbstractResource
 
         $response = $this->httpClient->put($this->accountPath(), $payload);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -459,7 +459,7 @@ class AccountResource extends AbstractResource
     {
         $response = $this->httpClient->get($this->accountPath('theme'));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -531,7 +531,7 @@ class AccountResource extends AbstractResource
             $this->statsQuery($granularity, $month)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -581,7 +581,7 @@ class AccountResource extends AbstractResource
 
         $response = $this->httpClient->uploadFile($this->accountPath('logo'), $filePath);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**

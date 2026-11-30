@@ -73,7 +73,7 @@ class TemplateResource extends AbstractResource
 
         $response = $this->httpClient->uploadFile($this->accountPath('templates'), $filePath);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -205,7 +205,7 @@ class TemplateResource extends AbstractResource
         $templateId = $this->pathSegment($templateId, 'template ID');
         $response = $this->httpClient->get($this->accountPath("templates/{$templateId}"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -275,7 +275,7 @@ class TemplateResource extends AbstractResource
         $templateId = $this->pathSegment($templateId, 'template ID');
         $response = $this->httpClient->put($this->accountPath("templates/{$templateId}"), $data);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -305,7 +305,7 @@ class TemplateResource extends AbstractResource
         $templateId = $this->pathSegment($templateId, 'template ID');
         $response = $this->httpClient->delete($this->accountPath("templates/{$templateId}"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -407,34 +407,13 @@ class TemplateResource extends AbstractResource
         int $maxWaitSeconds = 60,
         int $pollIntervalSeconds = 2
     ): array {
-        if ($maxWaitSeconds < 1 || $pollIntervalSeconds < 1) {
-            throw new ValidationException('Wait and poll intervals must be positive integers');
-        }
-
-        $deadline = hrtime(true) + ($maxWaitSeconds * 1_000_000_000);
-        while (hrtime(true) < $deadline) {
-            $template = $this->get($templateId);
-            $status = strtolower((string) ($template['status'] ?? ''));
-
-            if ($status === 'ready') {
-                return $template;
-            }
-
-            if (in_array($status, ['failed', 'processing_failed'], true)) {
-                throw new \RuntimeException("Template processing failed with status: {$status}");
-            }
-
-            $remainingNanoseconds = $deadline - hrtime(true);
-            if ($remainingNanoseconds > 0) {
-                usleep(min(
-                    $pollIntervalSeconds * 1_000_000,
-                    (int) ceil($remainingNanoseconds / 1_000)
-                ));
-            }
-        }
-
-        throw new \RuntimeException(
-            "Timed out after {$maxWaitSeconds}s waiting for template to become ready"
+        return $this->pollUntilReady(
+            fn (): array => $this->get($templateId),
+            ['ready'],
+            ['failed', 'processing_failed'],
+            'template',
+            $maxWaitSeconds,
+            $pollIntervalSeconds
         );
     }
 }

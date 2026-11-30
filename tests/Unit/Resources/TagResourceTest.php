@@ -54,6 +54,21 @@ final class TagResourceTest extends TestCase
         );
     }
 
+    public function testListStopsAtTheFirstPageCountEvenIfItGrows(): void
+    {
+        foreach ([1, 2, 3] as $current) {
+            $this->http->queueJson(200, [['id' => 't' . $current]], [
+                'X-Pagination-Current-Page' => (string) $current,
+                'X-Pagination-Page-Count' => (string) ($current + 1),
+                'X-Pagination-Per-Page' => '50',
+                'X-Pagination-Total-Count' => '100',
+            ]);
+        }
+
+        $this->assertSame([['id' => 't1'], ['id' => 't2']], $this->tags->list());
+        $this->assertCount(2, $this->http->calls);
+    }
+
     public function testNameLengthIsCheckedAfterWhitespaceNormalization(): void
     {
         $this->http->queueJson(200, ['id' => 't1']);

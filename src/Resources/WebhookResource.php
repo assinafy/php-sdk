@@ -132,8 +132,7 @@ class WebhookResource extends AbstractResource
         bool $isActive = true
     ): array {
         $this->assertUrl($url, true);
-        $this->assertEmail($email);
-        $this->assertEvents($events);
+        $this->assertEmail($email, 'Webhook email must be valid');
 
         return $this->saveSubscription($url, $email, $events, $isActive);
     }
@@ -168,7 +167,7 @@ class WebhookResource extends AbstractResource
     {
         $response = $this->httpClient->get($this->accountPath('webhooks/subscriptions'));
 
-        $data = $this->extractData($response->getData() ?? []);
+        $data = $this->data($response);
 
         return $data === [] ? null : $data;
     }
@@ -202,7 +201,7 @@ class WebhookResource extends AbstractResource
     {
         $response = $this->httpClient->put($this->accountPath('webhooks/inactivate'));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -244,8 +243,7 @@ class WebhookResource extends AbstractResource
             ? $current['events']
             : self::DEFAULT_EVENTS;
         $this->assertUrl($url);
-        $this->assertEmail($email);
-        $this->assertEvents($events);
+        $this->assertEmail($email, 'Webhook email must be valid');
 
         return $this->saveSubscription($url, $email, $events, true);
     }
@@ -261,7 +259,7 @@ class WebhookResource extends AbstractResource
      * ```php
      * [
      *     [
-     *         'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
+     *         'id' => 'endpoint-id',
      *         'name' => 'ERP',
      *         'url' => 'https://example.com/webhooks/assinafy',
      *         'email' => 'ops@example.com',
@@ -290,7 +288,7 @@ class WebhookResource extends AbstractResource
             $url === null ? [] : ['url' => $url]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -319,7 +317,7 @@ class WebhookResource extends AbstractResource
      * ```php
      * [
      *     'resource' => 'activity_event_subscription',
-     *     'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
+     *     'id' => 'endpoint-id',
      *     'name' => 'ERP',
      *     'url' => 'https://example.com/webhooks/assinafy',
      *     'email' => 'ops@example.com',
@@ -354,13 +352,12 @@ class WebhookResource extends AbstractResource
         bool $signingEnabled = false
     ): array {
         $this->assertUrl($url, true);
-        $this->assertEmail($email);
-        $this->assertEvents($events);
+        $this->assertEmail($email, 'Webhook email must be valid');
 
         $payload = [
             'url' => $url,
             'email' => $email,
-            'events' => $events !== [] ? array_values($events) : self::DEFAULT_EVENTS,
+            'events' => $this->subscribedEvents($events),
             'is_active' => $isActive,
             'signing_enabled' => $signingEnabled,
         ];
@@ -370,7 +367,7 @@ class WebhookResource extends AbstractResource
 
         $response = $this->httpClient->post($this->accountPath('webhooks/endpoints'), $payload);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -383,7 +380,7 @@ class WebhookResource extends AbstractResource
      * ```php
      * [
      *     'resource' => 'activity_event_subscription',
-     *     'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
+     *     'id' => 'endpoint-id',
      *     'name' => 'ERP',
      *     'url' => 'https://example.com/webhooks/assinafy',
      *     'email' => 'ops@example.com',
@@ -404,7 +401,7 @@ class WebhookResource extends AbstractResource
     {
         $response = $this->httpClient->get($this->endpointPath($endpointId));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -435,7 +432,7 @@ class WebhookResource extends AbstractResource
      * ```php
      * [
      *     'resource' => 'activity_event_subscription',
-     *     'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
+     *     'id' => 'endpoint-id',
      *     'name' => 'ERP',
      *     'url' => 'https://example.com/webhooks/assinafy',
      *     'email' => 'ops@example.com',
@@ -476,16 +473,15 @@ class WebhookResource extends AbstractResource
             $this->assertUrl($changes['url'], true);
         }
         if (isset($changes['email'])) {
-            $this->assertEmail($changes['email']);
+            $this->assertEmail($changes['email'], 'Webhook email must be valid');
         }
         if (isset($changes['events'])) {
-            $this->assertEvents($changes['events']);
-            $changes['events'] = array_values($changes['events']);
+            $changes['events'] = $this->stringList($changes['events'], 'Webhook events');
         }
 
         $response = $this->httpClient->put($this->endpointPath($endpointId), $changes);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -506,7 +502,7 @@ class WebhookResource extends AbstractResource
     {
         $response = $this->httpClient->delete($this->endpointPath($endpointId));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -531,7 +527,7 @@ class WebhookResource extends AbstractResource
         $this->assertUrl($url);
         $response = $this->httpClient->delete($this->accountPath('webhooks/endpoints'), [], ['url' => $url]);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -604,7 +600,7 @@ class WebhookResource extends AbstractResource
             $this->endpointPath($endpointId, '/secret/rotate'),
             $keepPrevious ? ['keep_previous' => true] : null
         );
-        $data = $this->extractData($response->getData() ?? []);
+        $data = $this->data($response);
         $data['secret'] = $this->secretFrom($response);
 
         return $data;
@@ -625,9 +621,9 @@ class WebhookResource extends AbstractResource
      */
     public function testEndpoint(string $endpointId): array
     {
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             $this->endpointPath($endpointId, '/test')
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -668,7 +664,7 @@ class WebhookResource extends AbstractResource
     {
         $response = $this->httpClient->get('webhooks/event-types');
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -740,16 +736,9 @@ class WebhookResource extends AbstractResource
      */
     public function dispatches(array $filters = []): array
     {
-        $page = $filters['page'] ?? 1;
-        $perPage = $filters['per-page'] ?? 20;
-        if (!is_int($page) || !is_int($perPage)) {
-            throw new ValidationException('Webhook page and per-page filters must be integers');
-        }
-        unset($filters['page'], $filters['per-page']);
-
         return $this->withPagination($this->httpClient->get(
             $this->accountPath('webhooks'),
-            $this->paginationQuery($page, $perPage, $filters)
+            $this->filterPaginationQuery($filters)
         ));
     }
 
@@ -803,7 +792,7 @@ class WebhookResource extends AbstractResource
         $dispatchId = $this->pathSegment($dispatchId, 'dispatch ID');
         $response = $this->httpClient->post($this->accountPath("webhooks/{$dispatchId}/retry"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     private function endpointPath(string $endpointId, string $suffix = ''): string
@@ -813,7 +802,7 @@ class WebhookResource extends AbstractResource
 
     private function secretFrom(Response $response): string
     {
-        $secret = $this->extractData($response->getData() ?? [])['secret'] ?? null;
+        $secret = $this->data($response)['secret'] ?? null;
         if (!is_string($secret) || $secret === '') {
             throw new NetworkException('Webhook secret response did not contain a secret');
         }
@@ -834,11 +823,11 @@ class WebhookResource extends AbstractResource
         $response = $this->httpClient->put($this->accountPath('webhooks/subscriptions'), [
             'url' => $url,
             'email' => $email,
-            'events' => $events !== [] ? array_values($events) : self::DEFAULT_EVENTS,
+            'events' => $this->subscribedEvents($events),
             'is_active' => $isActive,
         ]);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     private function assertUrl(#[\SensitiveParameter] string $url, bool $requireHttps = false): void
@@ -856,22 +845,12 @@ class WebhookResource extends AbstractResource
         }
     }
 
-    private function assertEmail(#[\SensitiveParameter] string $email): void
+    /**
+     * @param array<array-key, mixed> $events
+     * @return list<string> the given events, or {@see self::DEFAULT_EVENTS} when empty
+     */
+    private function subscribedEvents(array $events): array
     {
-        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            throw new ValidationException('Webhook email must be valid', ['email' => $email]);
-        }
-    }
-
-    /** @param array<array-key, mixed> $events */
-    private function assertEvents(array $events): void
-    {
-        foreach ($events as $event) {
-            if (!is_string($event) || trim($event) === '') {
-                throw new ValidationException('Webhook events must be non-empty strings', [
-                    'event' => $event,
-                ]);
-            }
-        }
+        return $events === [] ? self::DEFAULT_EVENTS : $this->stringList($events, 'Webhook events');
     }
 }

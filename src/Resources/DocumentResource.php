@@ -133,7 +133,7 @@ class DocumentResource extends AbstractResource
             $filePath
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -195,7 +195,7 @@ class DocumentResource extends AbstractResource
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->get("documents/{$documentId}", $expand === null ? [] : ['expand' => $expand]);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -407,7 +407,7 @@ class DocumentResource extends AbstractResource
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->patch("documents/{$documentId}", ['name' => $name]);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -502,7 +502,7 @@ class DocumentResource extends AbstractResource
 
         $documentId = $this->pathSegment($documentId, 'document ID');
 
-        return $this->extractData($this->httpClient->put("documents/{$documentId}/cancel")->getData() ?? []);
+        return $this->data($this->httpClient->put("documents/{$documentId}/cancel"));
     }
 
     /**
@@ -697,13 +697,10 @@ class DocumentResource extends AbstractResource
     public function activitiesPage(string $documentId, int $page = 1, int $perPage = 20, string $sort = '-id'): array
     {
         $documentId = $this->pathSegment($documentId, 'document ID');
-        if (!in_array($sort, ['id', '-id'], true)) {
-            throw new ValidationException('Document activity sort must be id or -id');
-        }
 
         return $this->withPagination($this->httpClient->get(
             "documents/{$documentId}/activities",
-            $this->paginationQuery($page, $perPage, ['sort' => $sort])
+            $this->activityQuery($page, $perPage, $sort)
         ));
     }
 
@@ -777,7 +774,7 @@ class DocumentResource extends AbstractResource
     {
         $response = $this->httpClient->get('documents/statuses');
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -793,7 +790,7 @@ class DocumentResource extends AbstractResource
      * Example response (SDK return; optional fields depend on state):
      * ```php
      * [
-     *     'hash' => 'FE32EDDADE7CBDDCBB934E7402047450B0E59C02',
+     *     'hash' => '<document-signature-hash>',
      *     'id' => 'document-verification-id',
      *     'agreement_code' => '550E8400-E29B-41D4-A716-446655440000',
      *     'status' => 'certificated',
@@ -829,7 +826,7 @@ class DocumentResource extends AbstractResource
         $signatureHash = $this->pathSegment($signatureHash, 'signature hash');
         $response = $this->httpClient->get("documents/{$signatureHash}/verify");
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -863,7 +860,7 @@ class DocumentResource extends AbstractResource
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->get("public/documents/{$documentId}");
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -926,9 +923,7 @@ class DocumentResource extends AbstractResource
             );
         }
 
-        if (filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
-            throw new ValidationException('Send-token recipient must be a valid email address');
-        }
+        $this->assertEmail($recipient, 'Send-token recipient must be a valid email address');
 
         $documentId = $this->pathSegment($documentId, 'document ID');
 
@@ -937,7 +932,7 @@ class DocumentResource extends AbstractResource
             ['recipient' => $recipient, 'channel' => $channel]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -967,7 +962,7 @@ class DocumentResource extends AbstractResource
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->get($this->accountPath("documents/{$documentId}/tags"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -1004,14 +999,14 @@ class DocumentResource extends AbstractResource
      */
     public function replaceTags(string $documentId, array $tagNames): array
     {
-        $this->assertTagNames($tagNames, true);
+        $tagNames = $this->stringList($tagNames, 'Tag names');
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->put(
             $this->accountPath("documents/{$documentId}/tags"),
-            ['tags' => array_values($tagNames)]
+            ['tags' => $tagNames]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -1047,15 +1042,15 @@ class DocumentResource extends AbstractResource
      */
     public function appendTags(string $documentId, array $tagNames): array
     {
-        $this->assertTagNames($tagNames, false);
+        $tagNames = $this->stringList($tagNames, 'Tag names', false);
         $documentId = $this->pathSegment($documentId, 'document ID');
 
         $response = $this->httpClient->post(
             $this->accountPath("documents/{$documentId}/tags"),
-            ['tags' => array_values($tagNames)]
+            ['tags' => $tagNames]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -1086,7 +1081,7 @@ class DocumentResource extends AbstractResource
             $this->accountPath("documents/{$documentId}/tags/{$tagId}")
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -1198,10 +1193,10 @@ class DocumentResource extends AbstractResource
         $response = $this->httpClient->post(
             $this->accountPath("templates/{$templateId}/documents"),
             $payload,
-            $idempotencyKey === null ? [] : ['Idempotency-Key' => $idempotencyKey]
+            $this->idempotencyHeaders($idempotencyKey)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -1264,7 +1259,7 @@ class DocumentResource extends AbstractResource
             ['signers' => $this->normalizeTemplateSigners($signers, false)]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -1333,34 +1328,14 @@ class DocumentResource extends AbstractResource
      */
     public function waitUntilReady(string $documentId, int $maxWaitSeconds = 60, int $pollIntervalSeconds = 2): array
     {
-        if ($maxWaitSeconds < 1 || $pollIntervalSeconds < 1) {
-            throw new ValidationException('Wait and poll intervals must be positive integers');
-        }
-
-        $deadline = hrtime(true) + ($maxWaitSeconds * 1_000_000_000);
-
-        while (hrtime(true) < $deadline) {
-            $document = $this->get($documentId);
-            $status = strtolower((string) ($document['status'] ?? 'unknown'));
-
-            if (in_array($status, self::READY_STATUSES, true)) {
-                return $document;
-            }
-
-            if (in_array($status, self::FAILURE_STATUSES, true)) {
-                throw new \RuntimeException("Document processing failed with status: {$status}");
-            }
-
-            $remainingNanoseconds = $deadline - hrtime(true);
-            if ($remainingNanoseconds > 0) {
-                usleep(min(
-                    $pollIntervalSeconds * 1_000_000,
-                    (int) ceil($remainingNanoseconds / 1_000)
-                ));
-            }
-        }
-
-        throw new \RuntimeException("Timed out after {$maxWaitSeconds}s waiting for document to become ready");
+        return $this->pollUntilReady(
+            fn (): array => $this->get($documentId),
+            self::READY_STATUSES,
+            self::FAILURE_STATUSES,
+            'document',
+            $maxWaitSeconds,
+            $pollIntervalSeconds
+        );
     }
 
     /**
@@ -1421,11 +1396,10 @@ class DocumentResource extends AbstractResource
         $document = $this->get($documentId);
         $assignment = $document['assignment'] ?? null;
         $status = $document['status'] ?? null;
+        $signers = is_array($assignment['signers'] ?? null) ? $assignment['signers'] : [];
+        $total = count($signers);
 
         if (is_string($status) && in_array(strtolower($status), self::FULLY_SIGNED_STATUSES, true)) {
-            $signers = is_array($assignment['signers'] ?? null) ? $assignment['signers'] : [];
-            $total = count($signers);
-
             return [
                 'signed' => $total,
                 'total' => $total,
@@ -1435,8 +1409,6 @@ class DocumentResource extends AbstractResource
         }
 
         $items = is_array($assignment['items'] ?? null) ? $assignment['items'] : [];
-        $signers = is_array($assignment['signers'] ?? null) ? $assignment['signers'] : [];
-        $total = count($signers);
 
         $itemsBySigner = [];
         foreach ($items as $item) {
@@ -1640,22 +1612,6 @@ class DocumentResource extends AbstractResource
     }
 
     /**
-     * @param array<int, mixed> $tagNames
-     */
-    private function assertTagNames(array $tagNames, bool $allowEmpty): void
-    {
-        if (!$allowEmpty && $tagNames === []) {
-            throw new ValidationException('At least one tag name is required');
-        }
-
-        foreach ($tagNames as $name) {
-            if (!is_string($name) || trim($name) === '') {
-                throw new ValidationException('Tag names must be non-empty strings');
-            }
-        }
-    }
-
-    /**
      * GET /documents/{documentId}/watchers. No query/body; API key or user-session Bearer only.
      * Marketplace OAuth cannot manage watchers. Request: watchers('document-id').
      * Response: [['resource' => 'signer', 'id' => 'signer-id', 'full_name' => 'Example Observer',
@@ -1666,9 +1622,9 @@ class DocumentResource extends AbstractResource
      */
     public function watchers(string $documentId): array
     {
-        return $this->extractData($this->httpClient->get(
+        return $this->data($this->httpClient->get(
             'documents/' . $this->pathSegment($documentId, 'document ID') . '/watchers'
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -1683,19 +1639,14 @@ class DocumentResource extends AbstractResource
      */
     public function setWatchers(string $documentId, array $watcherIds): array
     {
-        foreach ($watcherIds as $id) {
-            if (!is_string($id) || trim($id) === '') {
-                throw new ValidationException('Watcher IDs must be non-empty strings');
-            }
-        }
-        $watcherIds = array_values(array_unique($watcherIds));
+        $watcherIds = array_values(array_unique($this->stringList($watcherIds, 'Watcher IDs')));
         if (count($watcherIds) > 10) {
             throw new ValidationException('A document takes at most 10 watchers');
         }
 
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             'documents/' . $this->pathSegment($documentId, 'document ID') . '/watchers',
             ['watcher_ids' => $watcherIds]
-        )->getData() ?? []);
+        ));
     }
 }

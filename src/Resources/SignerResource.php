@@ -72,7 +72,7 @@ class SignerResource extends AbstractResource
         }
 
         if ($email !== null) {
-            $this->validateEmail($email);
+            $this->assertEmail($email, 'Invalid email address');
         }
 
         if ($governmentId !== null && trim($governmentId) === '') {
@@ -95,7 +95,7 @@ class SignerResource extends AbstractResource
 
         $response = $this->httpClient->post($this->accountPath('signers'), $payload);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -126,7 +126,7 @@ class SignerResource extends AbstractResource
         $signerId = $this->pathSegment($signerId, 'signer ID');
         $response = $this->httpClient->get($this->accountPath("signers/{$signerId}"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -263,7 +263,7 @@ class SignerResource extends AbstractResource
             if (!is_string($data['email'])) {
                 throw new ValidationException('email must be a string');
             }
-            $this->validateEmail($data['email']);
+            $this->assertEmail($data['email'], 'Invalid email address');
         }
 
         if (
@@ -276,7 +276,7 @@ class SignerResource extends AbstractResource
         $signerId = $this->pathSegment($signerId, 'signer ID');
         $response = $this->httpClient->put($this->accountPath("signers/{$signerId}"), $data);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -349,7 +349,7 @@ class SignerResource extends AbstractResource
      */
     public function findByEmail(#[\SensitiveParameter] string $email): ?array
     {
-        $this->validateEmail($email);
+        $this->assertEmail($email, 'Invalid email address');
 
         $page = 1;
 
@@ -371,13 +371,6 @@ class SignerResource extends AbstractResource
         } while ($page <= $pageCount);
 
         return null;
-    }
-
-    private function validateEmail(#[\SensitiveParameter] string $email): void
-    {
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            throw new ValidationException('Invalid email address', ['email' => $email]);
-        }
     }
 
     /**

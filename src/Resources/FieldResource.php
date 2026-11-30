@@ -79,7 +79,7 @@ class FieldResource extends AbstractResource
 
         $response = $this->httpClient->post($this->accountPath('fields'), $payload);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -136,7 +136,7 @@ class FieldResource extends AbstractResource
 
         $response = $this->httpClient->get($this->accountPath('fields'), $params);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -171,7 +171,7 @@ class FieldResource extends AbstractResource
         $fieldId = $this->pathSegment($fieldId, 'field ID');
         $response = $this->httpClient->get($this->accountPath("fields/{$fieldId}"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -217,7 +217,7 @@ class FieldResource extends AbstractResource
         $fieldId = $this->pathSegment($fieldId, 'field ID');
         $response = $this->httpClient->put($this->accountPath("fields/{$fieldId}"), $data);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -243,7 +243,7 @@ class FieldResource extends AbstractResource
         $fieldId = $this->pathSegment($fieldId, 'field ID');
         $response = $this->httpClient->delete($this->accountPath("fields/{$fieldId}"));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -297,7 +297,7 @@ class FieldResource extends AbstractResource
             $this->accessCodeQuery($signerAccessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -351,7 +351,7 @@ class FieldResource extends AbstractResource
             $this->accessCodeQuery($signerAccessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -425,6 +425,6 @@ class FieldResource extends AbstractResource
     {
         $response = $this->httpClient->get('field-types');
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 }

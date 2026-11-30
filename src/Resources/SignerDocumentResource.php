@@ -151,7 +151,7 @@ class SignerDocumentResource extends AbstractResource
             $query
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -270,7 +270,9 @@ class SignerDocumentResource extends AbstractResource
      */
     public function listAsWorkspace(string $signerId, array $filters = []): array
     {
-        return $this->listDocuments($signerId, $this->workspaceQuery(), $filters);
+        $this->requireWorkspaceCredentials();
+
+        return $this->listDocuments($signerId, [], $filters);
     }
 
     /**
@@ -363,7 +365,9 @@ class SignerDocumentResource extends AbstractResource
      */
     public function searchAsWorkspace(string $signerId, string $term, ?string $envelopeId = null): array
     {
-        return $this->searchDocuments($signerId, $this->workspaceQuery(), $term, $envelopeId);
+        $this->requireWorkspaceCredentials();
+
+        return $this->searchDocuments($signerId, [], $term, $envelopeId);
     }
 
     /**
@@ -393,16 +397,14 @@ class SignerDocumentResource extends AbstractResource
      */
     public function signMultiple(#[\SensitiveParameter] string $accessCode, array $documentIds): array
     {
-        $this->assertDocumentIds($documentIds);
-
         $response = $this->httpClient->put(
             'signers/documents/sign-multiple',
-            ['document_ids' => array_values($documentIds)],
+            ['document_ids' => $this->stringList($documentIds, 'Document IDs', false)],
             [],
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -441,24 +443,17 @@ class SignerDocumentResource extends AbstractResource
         array $documentIds,
         #[\SensitiveParameter] string $reason
     ): array {
-        $this->assertDocumentIds($documentIds);
-
-        if (trim($reason) === '') {
-            throw new ValidationException('A decline reason is required');
-        }
-
-        if (mb_strlen($reason) > 2000) {
-            throw new ValidationException('Decline reason cannot exceed 2000 characters');
-        }
+        $documentIds = $this->stringList($documentIds, 'Document IDs', false);
+        $this->assertDeclineReason($reason);
 
         $response = $this->httpClient->put(
             'signers/documents/decline-multiple',
-            ['document_ids' => array_values($documentIds), 'decline_reason' => $reason],
+            ['document_ids' => $documentIds, 'decline_reason' => $reason],
             [],
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -535,9 +530,9 @@ class SignerDocumentResource extends AbstractResource
      */
     public function resendDownload(#[\SensitiveParameter] string $token): array
     {
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             'signers/downloads/' . $this->pathSegment($token, 'download token') . '/resend'
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -550,12 +545,7 @@ class SignerDocumentResource extends AbstractResource
     {
         $signerId = $this->pathSegment($signerId, 'signer ID');
         unset($filters['signer-access-code']);
-        $page = $filters['page'] ?? 1;
-        $perPage = $filters['per-page'] ?? 20;
-        if (!is_int($page) || !is_int($perPage)) {
-            throw new ValidationException('Signer document page and per-page filters must be integers');
-        }
-        $params = array_merge($this->paginationQuery($page, $perPage, $filters), $authQuery);
+        $params = array_merge($this->filterPaginationQuery($filters), $authQuery);
 
         return $this->withPagination($this->httpClient->get("signers/{$signerId}/documents", $params));
     }
@@ -580,38 +570,6 @@ class SignerDocumentResource extends AbstractResource
             array_merge($query, $authQuery)
         );
 
-        return $this->extractData($response->getData() ?? []);
-    }
-
-    /**
-     * Empty query: the request is authenticated with the client's workspace credentials.
-     *
-     * @return array<string, string>
-     */
-    private function workspaceQuery(): array
-    {
-        if ($this->config->isPublic()) {
-            throw new ValidationException(
-                'Workspace credentials are required; this client was built for public signer access'
-            );
-        }
-
-        return [];
-    }
-
-    /**
-     * @param array<int, mixed> $documentIds
-     */
-    private function assertDocumentIds(array $documentIds): void
-    {
-        if ($documentIds === []) {
-            throw new ValidationException('At least one document ID is required');
-        }
-
-        foreach ($documentIds as $documentId) {
-            if (!is_string($documentId) || trim($documentId) === '') {
-                throw new ValidationException('Document IDs must be non-empty strings');
-            }
-        }
+        return $this->data($response);
     }
 }

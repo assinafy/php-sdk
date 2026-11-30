@@ -132,7 +132,7 @@ class ContractResource extends AbstractResource
     {
         $response = $this->httpClient->get($this->contractPath($documentId));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -206,7 +206,7 @@ class ContractResource extends AbstractResource
 
         $response = $this->httpClient->put($this->contractPath($documentId), $data);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -230,7 +230,7 @@ class ContractResource extends AbstractResource
             $expand === null ? [] : ['expand' => $expand]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -261,10 +261,16 @@ class ContractResource extends AbstractResource
         if (!isset($data['term']) && ($data['end_date'] ?? '') === '') {
             throw new ValidationException('A renewal requires the current term or a new end_date');
         }
+        if (isset($data['term']) && (!is_int($data['term']) || $data['term'] < 1)) {
+            throw new ValidationException('Contract term must be a whole number, 1 or more');
+        }
+        if (isset($data['end_date']) && !is_string($data['end_date'])) {
+            throw new ValidationException('Contract end_date must be a YYYY-MM-DD date');
+        }
 
         $response = $this->httpClient->post($path, $data);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -294,7 +300,7 @@ class ContractResource extends AbstractResource
             $data === [] ? null : $data
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     private function contractPath(string $documentId, string $suffix = ''): string

@@ -69,7 +69,7 @@ class SignerSessionResource extends AbstractResource
     {
         $response = $this->httpClient->get('signers/self', $this->accessCodeQuery($accessCode));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -110,7 +110,7 @@ class SignerSessionResource extends AbstractResource
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -152,7 +152,7 @@ class SignerSessionResource extends AbstractResource
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -196,7 +196,7 @@ class SignerSessionResource extends AbstractResource
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -262,7 +262,7 @@ class SignerSessionResource extends AbstractResource
             $query
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -462,7 +462,7 @@ class SignerSessionResource extends AbstractResource
 
         $response = $this->httpClient->get('sign', $query);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -571,7 +571,7 @@ class SignerSessionResource extends AbstractResource
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -605,13 +605,7 @@ class SignerSessionResource extends AbstractResource
         #[\SensitiveParameter] string $accessCode,
         #[\SensitiveParameter] string $reason
     ): array {
-        if (trim($reason) === '') {
-            throw new ValidationException('A decline reason is required');
-        }
-
-        if (mb_strlen($reason) > 2000) {
-            throw new ValidationException('Decline reason cannot exceed 2000 characters');
-        }
+        $this->assertDeclineReason($reason);
 
         $documentId = $this->pathSegment($documentId, 'document ID');
         $assignmentId = $this->pathSegment($assignmentId, 'assignment ID');
@@ -623,7 +617,7 @@ class SignerSessionResource extends AbstractResource
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -655,7 +649,7 @@ class SignerSessionResource extends AbstractResource
     {
         $response = $this->httpClient->get('signers/identity-verification', $this->accessCodeQuery($accessCode));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -696,7 +690,7 @@ class SignerSessionResource extends AbstractResource
             $this->accessCodeQuery($accessCode)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -709,7 +703,7 @@ class SignerSessionResource extends AbstractResource
      */
     public function theme(#[\SensitiveParameter] string $accessCode): array
     {
-        return $this->extractData($this->httpClient->get('sign/theme', $this->accessCodeQuery($accessCode))->getData() ?? []);
+        return $this->data($this->httpClient->get('sign/theme', $this->accessCodeQuery($accessCode)));
     }
 
     /**
@@ -740,12 +734,12 @@ class SignerSessionResource extends AbstractResource
         if ($documentId !== null && trim($documentId) === '') {
             throw new ValidationException('Document ID cannot be empty');
         }
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             'sign/certified-copy',
             $documentId === null ? null : ['document_id' => $documentId],
             [],
             $this->accessCodeQuery($accessCode)
-        )->getData() ?? []);
+        ));
     }
 
     private function assertType(string $type): void

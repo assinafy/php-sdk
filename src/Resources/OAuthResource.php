@@ -840,7 +840,9 @@ class OAuthResource extends AbstractResource
     /** The authorization server of the configured environment: sandbox or production. */
     private function defaultIssuer(): string
     {
-        return $this->config->getBaseUrl() === Configuration::SANDBOX_BASE_URL
+        $host = strtolower((string) parse_url($this->config->getBaseUrl(), PHP_URL_HOST));
+
+        return $host === parse_url(Configuration::SANDBOX_BASE_URL, PHP_URL_HOST)
             ? self::SANDBOX_ISSUER
             : self::DEFAULT_ISSUER;
     }

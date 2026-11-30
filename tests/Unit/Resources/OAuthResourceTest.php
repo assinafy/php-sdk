@@ -518,6 +518,12 @@ final class OAuthResourceTest extends TestCase
 
         $production = $this->oauth->startAuthorization('https://app.example.com/callback', ['documents:read']);
         $this->assertSame(OAuthResource::DEFAULT_ISSUER, $production['issuer']);
+
+        $upperCase = new OAuthResource($this->http, Configuration::forPublic('HTTPS://SANDBOX.ASSINAFY.COM.BR/v1'), null, 'client-id');
+        $this->assertSame(
+            OAuthResource::SANDBOX_ISSUER,
+            $upperCase->startAuthorization('https://app.example.com/callback', ['documents:read'])['issuer']
+        );
     }
 
     public function testRevokeRejectsAnUnknownHint(): void

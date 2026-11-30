@@ -261,7 +261,7 @@ class AssignmentResource extends AbstractResource
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->post("documents/{$documentId}/assignments", $payload);
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -456,24 +456,9 @@ class AssignmentResource extends AbstractResource
         string $method = self::METHOD_VIRTUAL,
         #[\SensitiveParameter] array $options = []
     ): array {
-        $this->assertMethod($method);
-        $options = $this->normalizeListOptions($options);
         // The API prices per signer in both modes and rejects a signer-less estimate with
         // `400 "Pelo menos um signatários precisa ser informado."`, so `collect` needs them too.
-        $this->assertSigners($signers);
-        $this->assertDigitalCertificateMethod($method, $signers);
-        if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
-            throw new ValidationException('Collect estimates require field entries');
-        }
-
-        unset($options['method'], $options['signers']);
-        $payload = array_merge(
-            [
-                'method' => $method,
-                'signers' => $this->normalizeSigners($signers, false),
-            ],
-            $options
-        );
+        $payload = $this->creationPayload($signers, $method, $options, false);
 
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->post(
@@ -481,7 +466,7 @@ class AssignmentResource extends AbstractResource
             $payload
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -508,14 +493,9 @@ class AssignmentResource extends AbstractResource
      */
     public function resend(string $documentId, string $assignmentId, string $signerId): array
     {
-        $documentId = $this->pathSegment($documentId, 'document ID');
-        $assignmentId = $this->pathSegment($assignmentId, 'assignment ID');
-        $signerId = $this->pathSegment($signerId, 'signer ID');
-        $response = $this->httpClient->put(
-            "documents/{$documentId}/assignments/{$assignmentId}/signers/{$signerId}/resend"
-        );
+        $response = $this->httpClient->put($this->assignmentSignerPath($documentId, $assignmentId, $signerId) . '/resend');
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -550,14 +530,11 @@ class AssignmentResource extends AbstractResource
      */
     public function estimateResendCost(string $documentId, string $assignmentId, string $signerId): array
     {
-        $documentId = $this->pathSegment($documentId, 'document ID');
-        $assignmentId = $this->pathSegment($assignmentId, 'assignment ID');
-        $signerId = $this->pathSegment($signerId, 'signer ID');
         $response = $this->httpClient->post(
-            "documents/{$documentId}/assignments/{$assignmentId}/signers/{$signerId}/estimate-resend-cost"
+            $this->assignmentSignerPath($documentId, $assignmentId, $signerId) . '/estimate-resend-cost'
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -686,7 +663,7 @@ class AssignmentResource extends AbstractResource
             ['expires_at' => $expiresAt]
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -729,7 +706,7 @@ class AssignmentResource extends AbstractResource
             "documents/{$documentId}/assignments/{$assignmentId}/whatsapp-notifications"
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -769,7 +746,7 @@ class AssignmentResource extends AbstractResource
     {
         $response = $this->httpClient->get($this->identityVerificationPath($documentId, $assignmentId, $signerId));
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -868,7 +845,7 @@ class AssignmentResource extends AbstractResource
             $payload
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -909,10 +886,10 @@ class AssignmentResource extends AbstractResource
         }
         $payload['send_at'] = $sendAt;
 
-        return $this->extractData($this->httpClient->post(
+        return $this->data($this->httpClient->post(
             'documents/' . $this->pathSegment($documentId, 'document ID') . '/scheduled-sends',
             $payload
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -924,9 +901,9 @@ class AssignmentResource extends AbstractResource
      */
     public function signerCapacities(string $documentId): array
     {
-        return $this->extractData($this->httpClient->get(
+        return $this->data($this->httpClient->get(
             'documents/' . $this->pathSegment($documentId, 'document ID') . '/signer-capacities'
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -942,16 +919,14 @@ class AssignmentResource extends AbstractResource
      */
     public function notificationHistory(string $documentId): array
     {
-        return $this->extractData($this->httpClient->get(
+        return $this->data($this->httpClient->get(
             'documents/' . $this->pathSegment($documentId, 'document ID') . '/notification-history'
-        )->getData() ?? []);
+        ));
     }
 
     private function identityVerificationPath(string $documentId, string $assignmentId, string $signerId): string
     {
-        return 'documents/' . $this->pathSegment($documentId, 'document ID')
-            . '/assignments/' . $this->pathSegment($assignmentId, 'assignment ID')
-            . '/signers/' . $this->pathSegment($signerId, 'signer ID') . '/identity-verification';
+        return $this->assignmentSignerPath($documentId, $assignmentId, $signerId) . '/identity-verification';
     }
 
     /**
@@ -959,7 +934,7 @@ class AssignmentResource extends AbstractResource
      * @param array<string, mixed> $options
      * @return array<string, mixed>
      */
-    private function creationPayload(array $signers, string $method, array $options): array
+    private function creationPayload(array $signers, string $method, array $options, bool $requireId = true): array
     {
         $this->assertMethod($method);
         $this->assertSigners($signers);
@@ -969,7 +944,8 @@ class AssignmentResource extends AbstractResource
         if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
             throw new ValidationException('Collect assignments require field entries');
         }
-        if (isset($options['expires_at'])) {
+        // Estimates ($requireId false) ignore expires_at, so only creation validates it.
+        if ($requireId && isset($options['expires_at'])) {
             if (!is_string($options['expires_at'])) {
                 throw new ValidationException('Expiration must be an ISO 8601 date-time');
             }
@@ -980,7 +956,7 @@ class AssignmentResource extends AbstractResource
         return array_merge(
             [
                 'method' => $method,
-                'signers' => $this->normalizeSigners($signers),
+                'signers' => $this->normalizeSigners($signers, $requireId),
             ],
             $options
         );
@@ -1160,15 +1136,7 @@ class AssignmentResource extends AbstractResource
     private function normalizeListOptions(#[\SensitiveParameter] array $options): array
     {
         if (array_key_exists('copy_receivers', $options)) {
-            if (!is_array($options['copy_receivers'])) {
-                throw new ValidationException('Copy receivers must be an array of signer IDs');
-            }
-            foreach ($options['copy_receivers'] as $signerId) {
-                if (!is_string($signerId) || trim($signerId) === '') {
-                    throw new ValidationException('Copy receiver IDs must be non-empty strings');
-                }
-            }
-            $options['copy_receivers'] = array_values($options['copy_receivers']);
+            $options['copy_receivers'] = $this->stringList($options['copy_receivers'], 'Copy receiver IDs');
         }
 
         if (array_key_exists('entries', $options)) {

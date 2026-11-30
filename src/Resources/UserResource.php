@@ -106,7 +106,7 @@ class UserResource extends AbstractResource
             $this->bearerHeaders($accessToken)
         );
 
-        $data = $this->extractData($response->getData() ?? []);
+        $data = $this->data($response);
 
         // data is {user: AuthUser, accounts: AuthAccount[]}; a bare AuthUser is also
         // accepted. Both normalize to this method's documented AuthUser return contract.
@@ -189,7 +189,7 @@ class UserResource extends AbstractResource
             $this->bearerHeaders($accessToken)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -248,7 +248,7 @@ class UserResource extends AbstractResource
             $this->bearerHeaders($accessToken)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /**
@@ -327,7 +327,7 @@ class UserResource extends AbstractResource
             $this->bearerHeaders($accessToken)
         );
 
-        return $this->extractData($response->getData() ?? []);
+        return $this->data($response);
     }
 
     /** Codes for personal push alerts, independent of email preferences. */
@@ -346,11 +346,11 @@ class UserResource extends AbstractResource
      */
     public function pushPreferences(#[\SensitiveParameter] ?string $accessToken = null): array
     {
-        return $this->extractData($this->httpClient->get(
+        return $this->data($this->httpClient->get(
             'users/self/push-preferences',
             [],
             $this->bearerHeaders($accessToken)
-        )->getData() ?? []);
+        ));
     }
 
     /**
@@ -374,10 +374,10 @@ class UserResource extends AbstractResource
                 throw new ValidationException('Push preferences require nonempty string keys and boolean values');
             }
         }
-        return $this->extractData($this->httpClient->put(
+        return $this->data($this->httpClient->put(
             'users/self/push-preferences',
             $preferences,
             $this->bearerHeaders($accessToken)
-        )->getData() ?? []);
+        ));
     }
 }

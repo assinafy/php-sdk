@@ -73,6 +73,16 @@ abstract class AbstractResource
     }
 
     /**
+     * Unwrap a JSON response's `data` envelope; see {@see self::extractData()}.
+     *
+     * @return array<array-key, mixed>
+     */
+    protected function data(Response $response): array
+    {
+        return $this->extractData($response->getData() ?? []);
+    }
+
+    /**
      * Build the return value of a `list()` method: the API envelope plus a `pagination` key.
      *
      * The API does not put pagination in the body — there is no `meta` key on any endpoint.
@@ -193,11 +203,7 @@ abstract class AbstractResource
     protected function bearerHeaders(#[\SensitiveParameter] ?string $accessToken): array
     {
         if ($accessToken === null) {
-            if ($this->config->isPublic()) {
-                throw new ValidationException(
-                    'This endpoint requires an API key or Bearer access token'
-                );
-            }
+            $this->requireWorkspaceCredentials();
 
             return [];
         }
@@ -233,6 +239,138 @@ abstract class AbstractResource
             'page' => $page,
             'per-page' => $perPage,
         ], $filters);
+    }
+
+    /**
+     * Read integer `page`/`per-page` entries from a filter array into a pagination query.
+     *
+     * @param array<string, mixed> $filters
+     * @return array<string, scalar>
+     */
+    protected function filterPaginationQuery(array $filters): array
+    {
+        $page = $filters['page'] ?? 1;
+        $perPage = $filters['per-page'] ?? 20;
+        if (!is_int($page) || !is_int($perPage)) {
+            throw new ValidationException('Page and per-page filters must be integers');
+        }
+
+        /** @var array<string, scalar> $filters */
+        return $this->paginationQuery($page, $perPage, $filters);
+    }
+
+    /**
+     * Pagination plus the activity `sort`, which accepts only `id` and `-id`.
+     *
+     * @return array<string, scalar>
+     */
+    protected function activityQuery(int $page, int $perPage, string $sort): array
+    {
+        if (!in_array($sort, ['id', '-id'], true)) {
+            throw new ValidationException('Activity sort must be id or -id', ['sort' => $sort]);
+        }
+
+        return $this->paginationQuery($page, $perPage, ['sort' => $sort]);
+    }
+
+    /**
+     * Check a list of non-empty strings and reindex it so it encodes as a JSON array.
+     *
+     * @return list<string>
+     */
+    protected function stringList(#[\SensitiveParameter] mixed $values, string $label, bool $allowEmpty = true): array
+    {
+        if (!is_array($values) || (!$allowEmpty && $values === [])) {
+            throw new ValidationException($label . ' must be a non-empty list');
+        }
+        foreach ($values as $value) {
+            if (!is_string($value) || trim($value) === '') {
+                throw new ValidationException($label . ' must be non-empty strings');
+            }
+        }
+
+        return array_values($values);
+    }
+
+    protected function assertEmail(#[\SensitiveParameter] string $email, string $message): void
+    {
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new ValidationException($message, ['email' => $email]);
+        }
+    }
+
+    /** A signer's decline reason: required, at most 2,000 characters. */
+    protected function assertDeclineReason(#[\SensitiveParameter] string $reason): void
+    {
+        if (trim($reason) === '') {
+            throw new ValidationException('A decline reason is required');
+        }
+        if (mb_strlen($reason) > 2000) {
+            throw new ValidationException('Decline reason cannot exceed 2000 characters');
+        }
+    }
+
+    /** `documents/{documentId}/assignments/{assignmentId}/signers/{signerId}` with encoded IDs. */
+    protected function assignmentSignerPath(string $documentId, string $assignmentId, string $signerId): string
+    {
+        return 'documents/' . $this->pathSegment($documentId, 'document ID')
+            . '/assignments/' . $this->pathSegment($assignmentId, 'assignment ID')
+            . '/signers/' . $this->pathSegment($signerId, 'signer ID');
+    }
+
+    /** @return array<string, string> the `Idempotency-Key` header, or none */
+    protected function idempotencyHeaders(?string $idempotencyKey): array
+    {
+        return $idempotencyKey === null ? [] : ['Idempotency-Key' => $idempotencyKey];
+    }
+
+    /** Refuse a public client for routes that need workspace credentials. */
+    protected function requireWorkspaceCredentials(): void
+    {
+        if ($this->config->isPublic()) {
+            throw new ValidationException('This endpoint requires an API key or Bearer access token');
+        }
+    }
+
+    /**
+     * Poll until the resource reaches a ready status. The status read by the last poll decides,
+     * even when that response arrives after the deadline.
+     *
+     * @param callable(): array<string, mixed> $fetch
+     * @param list<string> $ready lowercase statuses that end the wait
+     * @param list<string> $failed lowercase statuses that mean it will never become ready
+     * @return array<string, mixed>
+     */
+    protected function pollUntilReady(
+        callable $fetch,
+        array $ready,
+        array $failed,
+        string $noun,
+        int $maxWaitSeconds,
+        int $pollIntervalSeconds
+    ): array {
+        if ($maxWaitSeconds < 1 || $pollIntervalSeconds < 1) {
+            throw new ValidationException('Wait and poll intervals must be positive integers');
+        }
+
+        $deadline = hrtime(true) + ($maxWaitSeconds * 1_000_000_000);
+        while (hrtime(true) < $deadline) {
+            $resource = $fetch();
+            $status = strtolower((string) ($resource['status'] ?? ''));
+            if (in_array($status, $ready, true)) {
+                return $resource;
+            }
+            if (in_array($status, $failed, true)) {
+                throw new \RuntimeException(ucfirst($noun) . " processing failed with status: {$status}");
+            }
+
+            $remainingNanoseconds = $deadline - hrtime(true);
+            if ($remainingNanoseconds > 0) {
+                usleep(min($pollIntervalSeconds * 1_000_000, (int) ceil($remainingNanoseconds / 1_000)));
+            }
+        }
+
+        throw new \RuntimeException("Timed out after {$maxWaitSeconds}s waiting for {$noun} to become ready");
     }
 
     /** Validate syntax locally; the server checks the scheduling window against its clock. */

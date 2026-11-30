@@ -16,13 +16,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Return every workspace tag from `tags()->list()` rather than only the first page.
-- Send signer-code field validation with the signer access code alone, without the workspace credential.
-- Default the OAuth issuer and authorization endpoint to the sandbox authorization server on sandbox clients.
+- Send signer-code field validation with the signer access code alone, without the workspace credential, including when the code is passed inline in a request URI.
+- Default the OAuth issuer and authorization endpoint to the sandbox authorization server on sandbox clients, matching the base URL host case-insensitively.
 - Return `[]` from `oauth()->revoke()` when the API answers with an empty success envelope.
 - Accept an empty event list when updating a webhook endpoint, and empty strings when clearing signer contact fields.
 - Check tag name length after whitespace normalization, as the API does.
 - Mask access codes in `/verify/` signer links in logs and exception messages.
-- Reject locally the requests the API always refuses: signer downloads of artifacts other than `original`, embedded signers with certificate or biometric verification, certificate signers sharing a signing step in cost estimates, and contract renewals without a term or end date.
+- Reject locally the requests the API always refuses: signer downloads of artifacts other than `original`, embedded signers with certificate or biometric verification, certificate signers sharing a signing step in cost estimates, and contract renewals without a positive integer term or a date string.
 
 ### Changed
 
