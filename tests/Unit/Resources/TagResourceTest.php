@@ -25,20 +25,43 @@ final class TagResourceTest extends TestCase
     {
         $this->http->queueJson(200, [['id' => 't1', 'name' => 'Contracts']]);
 
-        $result = $this->tags->list();
+        $result = $this->tags->list('');
 
         $call = $this->http->lastCall();
         $this->assertSame('GET', $call['method']);
         $this->assertSame('accounts/acc/tags', $call['uri']);
-        $this->assertSame([], $call['query']);
+        $this->assertSame(['page' => 1, 'per-page' => 50], $call['query']);
         $this->assertSame('t1', $result[0]['id']);
     }
 
-    public function testListPassesSearch(): void
+    public function testListPassesSearchAndFollowsEveryPage(): void
     {
-        $this->http->queueJson(200, []);
-        $this->tags->list('contract');
-        $this->assertSame(['search' => 'contract'], $this->http->lastCall()['query']);
+        $pages = static fn (int $current): array => [
+            'X-Pagination-Current-Page' => (string) $current,
+            'X-Pagination-Page-Count' => '2',
+            'X-Pagination-Per-Page' => '50',
+            'X-Pagination-Total-Count' => '51',
+        ];
+        $this->http->queueJson(200, [['id' => 't1']], $pages(1));
+        $this->http->queueJson(200, [['id' => 't51']], $pages(2));
+
+        $result = $this->tags->list('contract');
+
+        $this->assertSame([['id' => 't1'], ['id' => 't51']], $result);
+        $this->assertSame(
+            [['page' => 1, 'per-page' => 50, 'search' => 'contract'], ['page' => 2, 'per-page' => 50, 'search' => 'contract']],
+            array_column($this->http->calls, 'query')
+        );
+    }
+
+    public function testNameLengthIsCheckedAfterWhitespaceNormalization(): void
+    {
+        $this->http->queueJson(200, ['id' => 't1']);
+        $this->tags->create('  ' . str_repeat('a', 64) . '  ');
+        $this->assertCount(1, $this->http->calls);
+
+        $this->expectException(ValidationException::class);
+        $this->tags->create(str_repeat('a', 65));
     }
 
     public function testCreateSendsNameAndColor(): void

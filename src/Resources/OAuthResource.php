@@ -20,14 +20,16 @@ use Psr\Log\LoggerInterface;
  * Automating your own workspace needs none of this: keep using an API key.
  *
  * Two hosts are involved on purpose. The browser-facing authorization page lives on
- * the authorization server (`https://auth.assinafy.com.br`); the token, revocation and
- * userinfo endpoints live on this API under `/v1`. The discovery documents sit at the
- * origin of each host, outside `/v1`, so they are fetched with short-lived public
- * clients built for that origin — see {@see self::authorizationServerMetadata()}.
+ * the authorization server ({@see self::DEFAULT_ISSUER}, or {@see self::SANDBOX_ISSUER}
+ * for a sandbox client); the token, revocation and userinfo endpoints live on this API
+ * under `/v1`. The discovery documents sit at the origin of each host, outside `/v1`, so
+ * they are fetched with short-lived public clients built for that origin — see
+ * {@see self::authorizationServerMetadata()}.
  *
- * Every response on this resource is **flat JSON**: RFC 6749 §5.1/§5.2, RFC 8414 and
- * OIDC Core §5.3.2 all forbid the `{ status, message, data }` envelope the rest of the
+ * Token, userinfo and discovery responses are **flat JSON**: RFC 6749 §5.1/§5.2, RFC 8414
+ * and OIDC Core §5.3.2 all forbid the `{ status, message, data }` envelope the rest of the
  * API uses, so these methods return the decoded body as-is rather than unwrapping it.
+ * Revocation is the exception on success: it returns `[]`.
  *
  * Failures raise {@see ApiException}. On the token and revocation endpoints — and on a
  * callback error surfaced by {@see self::handleCallback()} — `getMessage()` is the RFC
@@ -65,6 +67,9 @@ class OAuthResource extends AbstractResource
 {
     /** The authorization server that owns the browser-facing consent page. */
     public const DEFAULT_ISSUER = 'https://auth.assinafy.com.br';
+
+    /** The sandbox authorization server, named by the sandbox's protected-resource metadata. */
+    public const SANDBOX_ISSUER = 'https://auth-sandbox.assinafy.com.br';
 
     /** RFC 8414 metadata path, served by the authorization server's origin. */
     public const AUTHORIZATION_SERVER_METADATA_PATH = '.well-known/oauth-authorization-server';
@@ -204,9 +209,11 @@ class OAuthResource extends AbstractResource
      * @param array<int, mixed>  $scopes      the permissions to request, e.g.
      *     {@see self::SCOPE_DOCUMENTS_WRITE}. The user approves all of them or none.
      * @param array<string, mixed> $options overrides: `state`, `code_verifier`, `nonce`,
-     *     `issuer`, `authorization_endpoint`, `resource`. Every one has a correct default;
-     *     supply `issuer`/`authorization_endpoint` from
-     *     {@see self::authorizationServerMetadata()} to avoid hardcoding them.
+     *     `issuer`, `authorization_endpoint`, `resource`. `issuer` defaults to the configured
+     *     environment's authorization server ({@see self::SANDBOX_ISSUER} on a sandbox client,
+     *     {@see self::DEFAULT_ISSUER} otherwise) and `resource` to the API origin; for any
+     *     other deployment supply `issuer`/`authorization_endpoint` from
+     *     {@see self::authorizationServerMetadata()}.
      * @return array<string, string> the transaction to persist
      * @throws ValidationException on a non-HTTPS or fragment-bearing redirect URI, an
      *     empty scope list, an invalid RFC 6749 scope token, or an out-of-grammar verifier
@@ -242,7 +249,7 @@ class OAuthResource extends AbstractResource
             );
         }
 
-        $issuer = $this->stringOption($options, 'issuer') ?? self::DEFAULT_ISSUER;
+        $issuer = $this->stringOption($options, 'issuer') ?? $this->defaultIssuer();
         $endpoint = $this->stringOption($options, 'authorization_endpoint')
             ?? rtrim($issuer, '/') . '/oauth/authorize';
         $state = $this->stringOption($options, 'state') ?? self::createState();
@@ -516,7 +523,7 @@ class OAuthResource extends AbstractResource
      * ]
      * ```
      *
-     * Response: `200` with an empty body, returned as `[]`.
+     * Response: `200` with an empty `data` envelope (or an empty body), returned as `[]`.
      *
      * @param string      $token         the refresh token when one is stored, else the access token
      * @param string|null $tokenTypeHint {@see self::TOKEN_TYPE_HINT_REFRESH} or
@@ -545,7 +552,7 @@ class OAuthResource extends AbstractResource
             $payload['token_type_hint'] = $tokenTypeHint;
         }
 
-        return $this->form('oauth/revoke', $payload + $this->clientCredentials());
+        return $this->extractData($this->form('oauth/revoke', $payload + $this->clientCredentials()));
     }
 
     /**
@@ -676,7 +683,8 @@ class OAuthResource extends AbstractResource
      * to any endpoint it names.
      *
      * @param string|null $issuer the authorization server origin; defaults to
-     *     {@see self::DEFAULT_ISSUER}, or pass `authorization_servers[0]` from
+     *     {@see self::SANDBOX_ISSUER} on a sandbox client and {@see self::DEFAULT_ISSUER}
+     *     otherwise, or pass `authorization_servers[0]` from
      *     {@see self::protectedResourceMetadata()}
      * @return array<string, mixed> the RFC 8414 metadata object
      * @throws ValidationException on a non-HTTPS issuer
@@ -685,7 +693,7 @@ class OAuthResource extends AbstractResource
     public function authorizationServerMetadata(?string $issuer = null): array
     {
         return $this->metadata(
-            rtrim($issuer ?? self::DEFAULT_ISSUER, '/'),
+            rtrim($issuer ?? $this->defaultIssuer(), '/'),
             self::AUTHORIZATION_SERVER_METADATA_PATH
         );
     }
@@ -827,6 +835,14 @@ class OAuthResource extends AbstractResource
         }
 
         return $this->flatData(($this->discoveryTransport)($origin)->get($path)->getData());
+    }
+
+    /** The authorization server of the configured environment: sandbox or production. */
+    private function defaultIssuer(): string
+    {
+        return $this->config->getBaseUrl() === Configuration::SANDBOX_BASE_URL
+            ? self::SANDBOX_ISSUER
+            : self::DEFAULT_ISSUER;
     }
 
     /** The API origin the `resource` indicator names — the base URL without `/v1`. */

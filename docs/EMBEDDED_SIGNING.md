@@ -28,7 +28,8 @@ $assignment = $client->assignments()->create($documentId, [[
 Embedded signers still receive the normal invitation and its six-digit verification code.
 That invitation also permits signing outside the frame. An invitation-free configuration
 requires account enablement. DigitalCertificate and biometric verification are not supported
-for embedded signers.
+for embedded signers; the assignment methods reject that combination with a `ValidationException`
+before sending the request.
 
 ## Create a session
 
@@ -59,6 +60,10 @@ an assignment exists.
 
 ## Display and verify frame events
 
+The official browser package, [`@assinafy/embed-sdk`](https://github.com/assinafy/embed-sdk), mounts
+the iframe, runs the handshake, follows the frame height and delivers these events by name
+(`ready`, `signed`, ...). The rules below describe the same protocol for a hand-built frame.
+
 Give the iframe a descriptive title and `allow="clipboard-write; fullscreen"`. On every `load`,
 send `{v: 1, type: 'assinafy:hello'}` to the exact Assinafy app origin every 500 ms, stopping on
 `ready`, `error`, or after ten seconds. Restart this handshake if the frame reloads.
@@ -70,14 +75,16 @@ Accept a message only when both `event.origin` equals the expected app origin an
 | Message type | Payload | Handling |
 | --- | --- | --- |
 | `assinafy:ready` | `{document_id, signer_id}` | Stop the handshake timer; may recur after reload |
-| `assinafy:signed` | `{document_id, signer_id, via}` | Refresh authenticated status; handle duplicates |
-| `assinafy:declined` | `{document_id, signer_id, via}` | Refresh authenticated status; handle duplicates |
+| `assinafy:signed` | `{document_id, signer_id, via, document_ids?}` | Refresh authenticated status; handle duplicates |
+| `assinafy:declined` | `{document_id, signer_id, via, document_ids?}` | Refresh authenticated status; handle duplicates |
 | `assinafy:resize` | `{height}` | Apply a finite numeric height with a sensible minimum |
 | `assinafy:error` | `{code, message}` | Stop the handshake timer and show the failure |
 
-`via` is `embed` or `external`. Errors include `origin_not_allowed`, `session_expired`,
-`not_embedded`, `document_unavailable`, `already_signed` and `access_closed`. Some errors arrive
-before the handshake and contain no document data; still check their origin and source.
+`via` is `embed` or `external`. `document_ids` comes only with an envelope session the signer
+finished in the frame: the documents they signed or declined there. Errors include
+`origin_not_allowed`, `session_expired`, `not_embedded`, `document_unavailable`, `already_signed`
+and `access_closed`. Some errors arrive before the handshake and contain no document data; still
+check their origin and source.
 Frame events are UI hints. Confirm completion through verified webhooks or an authenticated
 resource read before granting access or advancing business state.
 

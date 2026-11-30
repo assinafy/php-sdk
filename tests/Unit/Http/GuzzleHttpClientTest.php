@@ -191,7 +191,7 @@ final class GuzzleHttpClientTest extends TestCase
                     $mock->append(new GuzzleResponse(200, ['Content-Type' => $contentType], $body));
                     $result = $operation();
                     $request = $history[count($history) - 1]['request'];
-                    $public = in_array($name, ['verify', 'publicInfo', 'sendToken'], true)
+                    $public = in_array($name, ['verify', 'publicInfo', 'sendToken', 'validateField', 'validateFields'], true)
                         || str_starts_with($name, 'signer');
                     $this->assertSame(
                         !$public && $mode === 'api_key' ? 'workspace-key' : '',
@@ -384,19 +384,21 @@ final class GuzzleHttpClientTest extends TestCase
         $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
     }
 
-    public function testAccountFieldValidationRetainsWorkspaceCredentialWithSignerContext(): void
+    public function testAccountFieldValidationUsesTheSignerCodeInsteadOfTheWorkspaceCredential(): void
     {
         $client = $this->client([
             new GuzzleResponse(200, [], '{"status":200,"data":{"success":true}}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":{"success":true}}'),
         ]);
 
-        $client->post(
-            'accounts/acc/fields/f1/validate',
-            ['value' => 'x'],
-            [],
-            ['signer-access-code' => 'signer-code']
-        );
+        $client->post('accounts/acc/fields/f1/validate', ['value' => 'x'], [], ['signer-access-code' => 'code']);
+        $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
 
+        $client->post('accounts/acc/fields/validate-multiple', [], [], ['signer-access-code' => 'code']);
+        $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
+
+        $client->post('accounts/acc/fields/f1/validate', ['value' => 'x']);
         $this->assertSame('key', $this->lastRequest()->getHeaderLine('X-Api-Key'));
     }
 

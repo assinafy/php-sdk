@@ -190,10 +190,10 @@ final class LogRedactor
      */
     public static function redactText(string $text): string
     {
-        // Current sandbox signing URLs place the credential in `/sign/{code}`.
-        // Mask this before handling query/fragment forms of the same credential.
+        // Signer links place the access code in `/sign/{code}` or `/verify/{code}`.
+        // Mask these before handling query/fragment forms of the same credential.
         $redacted = preg_replace(
-            '~((?:https?://[^\s"\']+)?/sign/)[^/?#\s"\']+~i',
+            '~((?:https?://[^\s"\']+)?/(?:sign|verify)/)[^/?#\s"\']+~i',
             '$1' . self::PLACEHOLDER,
             $text
         ) ?? $text;

@@ -1,8 +1,8 @@
 # Scheduled sends
 
 Schedule an assignment or envelope, inspect its state, cancel it, or send it immediately.
-These routes are published by the [staging API](https://api.angry-pisco.stage.assinafy.com.br/v1/docs)
-and require deployment support at the selected API origin. Every operation requires workspace
+These routes are part of the production API contract at
+[api.assinafy.com.br/v1/docs](https://api.assinafy.com.br/v1/docs). Every operation requires workspace
 credentials; marketplace OAuth needs `documents:write`, including listing.
 
 ## Schedule an assignment
@@ -50,6 +50,7 @@ The SDK unwraps `data` and returns the full scheduled-send record:
     'document_ids' => ['document-id'],
     'status' => 'pending',
     'send_at' => '2027-01-02T12:00:00Z',
+    'next_attempt_at' => null,
     'assignment_id' => null,
     'envelope_id' => null,
     'failure_reason' => null,
@@ -96,18 +97,28 @@ minimum two-hour interval after the send time.
 [
     'status' => 200,
     'message' => '',
-    'data' => [$scheduled], // Complete records with the fields above.
+    'data' => [/* each item has the record fields above, except 'resource' */],
     'pagination' => ['current_page' => 1, 'page_count' => 1, 'per_page' => 20, 'total_count' => 1],
 ]
 ```
 
 Both actions require `pending`; otherwise they return 409. Cancellation does not send or charge.
 Sending now performs the actual assignment/envelope creation and charging as the member who
-scheduled it. A refused immediate send leaves the schedule pending: cancel it explicitly to stop
-the later attempt. Never automatically retry a mutation after an ambiguous timeout.
+scheduled it, and a refusal answers as the create route would answer that member. A request
+whose `max_total_credits` is below the current cost returns 409 with code `CreditCeilingExceeded`
+plus `total_credits` and `max_total_credits`. On a free plan whose daily signer email limit has
+no room now, it returns 429 with code `FreePlanEmailLimit` and a `Retry-After` header (read them with
+`ApiException::getErrorCode()` and `getRetryAfter()`). A refused immediate send charges nothing,
+e-mails no one and leaves the schedule pending: cancel it explicitly to stop the later attempt.
+Never automatically retry a mutation after an ambiguous timeout.
 
 The background queue checks due sends about every five minutes. It rechecks member permissions,
 document eligibility, subscription, current costs, available credits and any `max_total_credits`
 ceiling. State progresses from `pending` through `processing` to `sent` or `failed`; cancellation
-ends at `cancelled`. A background failure records `failure_reason` and notifies the scheduling
-member and workspace owner. Inspect these fields rather than assuming the invitation was sent.
+ends at `cancelled`. On a free plan whose daily signer email limit has no room when a send is due,
+it stays `pending` with `next_attempt_at` set to its next try (`send_at` is unchanged), and later
+due sends of the workspace wait behind it; after 7 days past `send_at` it fails. `next_attempt_at`
+is null for a send that was never held back. A background failure records `failure_reason`,
+charges nothing and e-mails the scheduling member; if that member has left the workspace, the
+send is not made as anyone else and the workspace's active owners are e-mailed instead. Inspect
+these fields rather than assuming the invitation was sent.

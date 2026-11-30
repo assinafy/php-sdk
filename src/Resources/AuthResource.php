@@ -7,9 +7,8 @@ namespace Assinafy\SDK\Resources;
 use Assinafy\SDK\Exceptions\ValidationException;
 
 /**
- * Authentication resource — every endpoint under `/login`, `/authentication/*` (including
- * the two-factor login step)
- * and `/users/api-keys`.
+ * Authentication resource — every endpoint under `/login` and `/authentication/*`, including
+ * the two-factor login step. API keys are created and revoked in the Assinafy app, not here.
  *
  * These endpoints are mostly used to bootstrap a user session. The Assinafy
  * API supports three concurrent auth schemes:
@@ -66,14 +65,21 @@ class AuthResource extends AbstractResource
      * Feed `access_token` and one of the `accounts[].id` values into
      * {@see \Assinafy\SDK\AssinafyClient::forBearer()} to get a workspace-scoped client.
      *
-     * When the user has two-factor authentication enabled, the response carries an
-     * `mfa_token` instead of an `access_token`; complete the login with
-     * {@see self::verifyMfa()} within five minutes.
+     * When the user has two-factor authentication enabled, the response is a challenge
+     * instead; complete the login with {@see self::verifyMfa()} within five minutes:
+     * ```php
+     * [
+     *     'mfa_required' => true,
+     *     'mfa_token' => '<mfa-token>',
+     *     'methods' => ['Totp'],
+     * ]
+     * ```
      *
-     * @return array<string, mixed> `{ access_token, user, accounts }`, or a two-factor
-     *     challenge carrying `mfa_token`
+     * @return array<string, mixed> `{ access_token, user, accounts }`, or the two-factor
+     *     challenge `{ mfa_required, mfa_token, methods }`
      * @throws ValidationException on a malformed email or empty password
-     * @throws \Assinafy\SDK\Exceptions\ApiException 401 on wrong credentials
+     * @throws \Assinafy\SDK\Exceptions\ApiException 401 on wrong credentials; 403 with code
+     *     `UserInactive` when the password is right but the user has been deactivated
      */
     public function login(
         #[\SensitiveParameter] string $email,
@@ -189,7 +195,18 @@ class AuthResource extends AbstractResource
      * ]
      * ```
      *
-     * @return array<string, mixed> `{ access_token, user, accounts }`
+     * When the user has two-factor authentication enabled, the response is the same
+     * challenge {@see self::login()} returns; complete it with {@see self::verifyMfa()}:
+     * ```php
+     * [
+     *     'mfa_required' => true,
+     *     'mfa_token' => '<mfa-token>',
+     *     'methods' => ['Totp'],
+     * ]
+     * ```
+     *
+     * @return array<string, mixed> `{ access_token, user, accounts }`, or the two-factor
+     *     challenge `{ mfa_required, mfa_token, methods }`
      * @throws ValidationException on an unsupported provider or empty token
      */
     public function socialLogin(
@@ -223,15 +240,19 @@ class AuthResource extends AbstractResource
      * ['provider' => 'google', 'token' => '<google id token>']
      * ```
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return: the stored link between the user and the provider
+     * account; optional fields depend on state):
      * ```php
      * [
-     *     'status' => 200,
-     *     'message' => '',
+     *     'id' => 42,
+     *     'type' => 'google',
+     *     'user_id' => 1001,
+     *     'remote_id' => '<provider-account-id>',
+     *     'deleted_at' => null,
      * ]
      * ```
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed> the link record `{ id, type, user_id, remote_id, deleted_at }`
      * @throws ValidationException on an unsupported provider, an empty token, or an empty
      *     access token on a public client
      */
@@ -304,105 +325,6 @@ class AuthResource extends AbstractResource
     }
 
     /**
-     * Generate (or regenerate) the API key for the authenticated user.
-     * `POST /users/api-keys` — uses the configured API key/Bearer credential or an
-     * explicitly supplied Bearer access token.
-     *
-     * **This is the only call that ever returns the key in full**; {@see self::getApiKey()}
-     * returns it masked from then on. Store the value now or you will have to regenerate.
-     * Regenerating invalidates the previous key immediately.
-     *
-     * The password is re-checked here even though the request is already authenticated.
-     *
-     * Request body:
-     * ```
-     * ['password' => 's3cret']
-     * ```
-     *
-     * Example response (SDK return; optional fields depend on state):
-     * ```php
-     * [
-     *     'api_key' => '<api-key>',
-     * ]
-     * ```
-     *
-     * @param string|null $accessToken Bearer token, or null to use the configured credential
-     * @return array<string, mixed> `{ api_key }` — the full, unmasked key
-     * @throws ValidationException on an empty password or empty access token
-     */
-    public function generateApiKey(
-        #[\SensitiveParameter] ?string $accessToken,
-        #[\SensitiveParameter] string $password
-    ): array {
-        $this->assertNotEmpty('Password', $password);
-        $response = $this->httpClient->post(
-            'users/api-keys',
-            ['password' => $password],
-            $this->bearerHeaders($accessToken)
-        );
-
-        return $this->extractData($response->getData() ?? []);
-    }
-
-    /**
-     * Retrieve the masked API key for the authenticated user.
-     * `GET /users/api-keys` — uses the configured API key/Bearer credential or an
-     * explicitly supplied Bearer access token.
-     *
-     * Confirms a key exists and shows its last four characters; it is **not** usable for
-     * authentication. Only {@see self::generateApiKey()} ever returns the full value.
-     *
-     * Request: no parameters.
-     *
-     * Example response (SDK return; optional fields depend on state):
-     * ```php
-     * [
-     *     'api_key' => '<masked-api-key>',
-     * ]
-     * ```
-     *
-     * @return array<string, mixed> `{ api_key }` — masked
-     * @throws ValidationException when called on a public client without an access token
-     * The returned api_key is null when no key has been generated.
-     */
-    public function getApiKey(#[\SensitiveParameter] ?string $accessToken = null): array
-    {
-        $response = $this->httpClient->get('users/api-keys', [], $this->bearerHeaders($accessToken));
-
-        return $this->extractData($response->getData() ?? []);
-    }
-
-    /**
-     * Delete the API key for the authenticated user.
-     * `DELETE /users/api-keys` — uses the configured API key/Bearer credential or an
-     * explicitly supplied Bearer access token.
-     *
-     * Revokes the key immediately. If the client was authenticating **with** that key, every
-     * later call on it fails with 401 — pass a Bearer `$accessToken` when you need the
-     * session to survive the revocation.
-     *
-     * Request: no body.
-     *
-     * Example response (SDK return; optional fields depend on state):
-     * ```php
-     * [
-     *     'status' => 200,
-     *     'message' => '',
-     *     'data' => [],
-     * ]
-     * ```
-     *
-     * @return array<array-key, mixed> the raw envelope
-     * @throws ValidationException when called on a public client without an access token
-     */
-    public function deleteApiKey(#[\SensitiveParameter] ?string $accessToken = null): array
-    {
-        $response = $this->httpClient->delete('users/api-keys', $this->bearerHeaders($accessToken));
-
-        return $response->getData() ?? [];
-    }
-
-    /**
      * Change the password of the authenticated user.
      * `PUT /authentication/change-password` — uses the configured API key/Bearer
      * credential or an explicitly supplied Bearer access token.
@@ -428,7 +350,8 @@ class AuthResource extends AbstractResource
      *
      * @return array<string, mixed> `{ email }`
      * @throws ValidationException on a malformed email or an empty password
-     * @throws \Assinafy\SDK\Exceptions\ApiException 401 when the current password is wrong
+     * @throws \Assinafy\SDK\Exceptions\ApiException 401 when the current password is wrong;
+     *     403 when `$email` is not the authenticated user's own address (compared ignoring case)
      */
     public function changePassword(
         #[\SensitiveParameter] ?string $accessToken,
@@ -473,6 +396,7 @@ class AuthResource extends AbstractResource
      *
      * @return array<string, mixed> `{ email }`
      * @throws ValidationException on a malformed email
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the API rejects the `email` value
      */
     public function requestPasswordReset(#[\SensitiveParameter] string $email): array
     {

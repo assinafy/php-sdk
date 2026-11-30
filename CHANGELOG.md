@@ -3,6 +3,35 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-11-30
+
+### Added
+
+- Cancel a document out for signature and keep it, with its files and history, through `documents()->cancel()`.
+- Read the API's machine-readable refusal code with `ApiException::getErrorCode()`.
+- Webhook event constants for signing deadlines (`document_expiring`, `document_expired`), reminders (`signature_reminder_sent`) and WhatsApp delivery failures (`signature_request_delivery_failed`).
+- Upload Word (`.doc`, `.docx`) and OpenDocument (`.odt`) files as documents and templates; the API converts them to PDF.
+- `OAuthResource::SANDBOX_ISSUER`, used by default on sandbox clients.
+
+### Fixed
+
+- Return every workspace tag from `tags()->list()` rather than only the first page.
+- Send signer-code field validation with the signer access code alone, without the workspace credential.
+- Default the OAuth issuer and authorization endpoint to the sandbox authorization server on sandbox clients.
+- Return `[]` from `oauth()->revoke()` when the API answers with an empty success envelope.
+- Accept an empty event list when updating a webhook endpoint, and empty strings when clearing signer contact fields.
+- Check tag name length after whitespace normalization, as the API does.
+- Mask access codes in `/verify/` signer links in logs and exception messages.
+- Reject locally the requests the API always refuses: signer downloads of artifacts other than `original`, embedded signers with certificate or biometric verification, certificate signers sharing a signing step in cost estimates, and contract renewals without a term or end date.
+
+### Changed
+
+- `DocumentResource::STATUS_READY` is deprecated: `ready` is not a document status, and `document_ready` is sent once a document is `certificated`.
+
+### Removed
+
+- `auth()->generateApiKey()`, `getApiKey()` and `deleteApiKey()`. API keys are created, read and revoked in the Assinafy app.
+
 ## [2.10.0] - 2026-11-24
 
 ### Added

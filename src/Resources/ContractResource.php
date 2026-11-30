@@ -45,7 +45,6 @@ class ContractResource extends AbstractResource
      *     'status' => 200,
      *     'message' => '',
      *     'data' => [[
-     *         'resource' => 'document_contract',
      *         'document_id' => 'document-id',
      *         'status' => 'active',
      *         'counterparty_name' => 'Example Company',
@@ -72,6 +71,8 @@ class ContractResource extends AbstractResource
      *     ],
      * ]
      * ```
+     *
+     * List items carry no `resource` or `amendments` key; `document` appears only with `expand=document`.
      *
      * @param array<string, scalar> $filters optional `status`, `counterparty`, `search`,
      *     `end_date_from`, `end_date_to`, `ending_within_days`, `external_system`,
@@ -154,17 +155,23 @@ class ContractResource extends AbstractResource
      *     'owner_id' => 'user-id',
      *     'metadata' => ['crm_stage' => 'won'],
      *     'external_references' => [['system' => 'erp', 'id' => 'C-1042']],
-     *     'updated_at' => '2026-10-23T12:00:00Z',
      * ]
      * ```
      *
      * Link an amendment with `parent_document_id`, `relation_type` (`amendment`, `renewal`,
      * or `termination`) and the changed terms. `external_references` replaces the list;
-     * `parent_document_id: null` unlinks a pending amendment. Send the last `updated_at`
-     * to make concurrent changes fail with 409.
+     * `parent_document_id: null` unlinks a pending amendment. To make concurrent changes fail
+     * with 409 `ContractChanged`, send the `updated_at` you read: the contract's for existing
+     * terms, or the link's own for a pending amendment. Omit it on new terms and on a first
+     * amendment link, where it always answers 409.
      *
-     * Example response (SDK return): the `document_contract` shape from {@see self::get()},
-     * or this amendment shape:
+     * `null` clears a field, except `auto_renew` (back to `false`) and `currency` (back to
+     * `BRL` while a `value` is set); `status` rejects `null`. On creation any `status` is
+     * accepted (`expired` needs a past `end_date`, `terminated` an `end_date`); afterwards
+     * only `draft` or `active`.
+     *
+     * Example response (SDK return): the `document_contract` shape from {@see self::get()}
+     * without `amendments`, or this amendment shape:
      * ```php
      * [
      *     'resource' => 'document_contract_amendment',
@@ -238,20 +245,24 @@ class ContractResource extends AbstractResource
      *
      * With no explicit `end_date`, send the current `term`; the API advances by
      * `renewal_term_months` (12 when unset). A terminated contract cannot be renewed.
-     * The SDK returns the updated `document_contract` shape from {@see self::get()}.
+     * The SDK returns the updated `document_contract` shape from {@see self::get()}
+     * without `amendments`.
      *
-     * @param array<string, mixed> $data optional `end_date`, `value`, `term`, and `updated_at`
+     * @param array<string, mixed> $data the current `term` or a later `end_date` (one is
+     *     required), plus optional `value` and `updated_at`
      * @return array<string, mixed> the renewed contract
-     * @throws ValidationException when `$documentId` is empty
+     * @throws ValidationException when `$documentId` is empty or neither `term` nor `end_date` is set
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 for an invalid/repeated renewal,
      *     403 when the plan lacks contract tracking, or 409 on a stale `updated_at`
      */
     public function renew(string $documentId, array $data = []): array
     {
-        $response = $this->httpClient->post(
-            $this->contractPath($documentId, '/renew'),
-            $data === [] ? null : $data
-        );
+        $path = $this->contractPath($documentId, '/renew');
+        if (!isset($data['term']) && ($data['end_date'] ?? '') === '') {
+            throw new ValidationException('A renewal requires the current term or a new end_date');
+        }
+
+        $response = $this->httpClient->post($path, $data);
 
         return $this->extractData($response->getData() ?? []);
     }
@@ -267,13 +278,14 @@ class ContractResource extends AbstractResource
      *
      * Both fields are optional; `reason` is stored on the
      * `document_contract_terminated` event and is limited by the API to 500 characters.
-     * The SDK returns the terminated `document_contract` shape from {@see self::get()}.
+     * The SDK returns the terminated `document_contract` shape from {@see self::get()}
+     * without `amendments`.
      *
      * @param array<string, mixed> $data optional `reason` and `updated_at`
      * @return array<string, mixed> the terminated contract
      * @throws ValidationException when `$documentId` is empty
-     * @throws \Assinafy\SDK\Exceptions\ApiException 403 when the plan lacks contract tracking,
-     *     or 409 on a stale `updated_at`
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 `AlreadyTerminated`, 403 when the plan
+     *     lacks contract tracking, or 409 on a stale `updated_at`
      */
     public function terminate(string $documentId, array $data = []): array
     {

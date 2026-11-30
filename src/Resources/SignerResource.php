@@ -194,7 +194,8 @@ class SignerResource extends AbstractResource
      * {@see self::create()} time; either way it must be present **before** a
      * digital-certificate assignment can be created for this signer.
      *
-     * Send null to clear email, whatsapp_phone_number or government_id. Omitted fields stay unchanged.
+     * Send null or `''` to clear email, whatsapp_phone_number or government_id (`''` is sent as
+     * null). Omitted fields stay unchanged.
      * Verification integrity: changing `email` or `whatsapp_phone_number` returns `400` while
      * the signer has verified that channel on an in-flight (not yet certificated) document;
      * changing a channel that has only unverified in-flight requests rotates their
@@ -237,6 +238,12 @@ class SignerResource extends AbstractResource
     {
         if ($data === []) {
             throw new ValidationException('Provide at least one signer field to update');
+        }
+
+        foreach (['email', 'whatsapp_phone_number', 'government_id'] as $clearable) {
+            if (($data[$clearable] ?? null) === '') {
+                $data[$clearable] = null;
+            }
         }
 
         if (array_key_exists('full_name', $data)) {

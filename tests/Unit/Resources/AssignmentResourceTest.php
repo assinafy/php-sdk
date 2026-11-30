@@ -42,6 +42,47 @@ final class AssignmentResourceTest extends TestCase
         $this->assertTrue($this->http->lastCall()['body']['signers'][0]['embedded'] ?? false);
     }
 
+    public function testEmbeddedSigningRejectsCertificateAndBiometricVerification(): void
+    {
+        foreach (
+            [
+                AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE,
+                AssignmentResource::VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC,
+            ] as $verification
+        ) {
+            try {
+                $this->assignments->create('doc', [[
+                    'id' => 'signer', 'verification_method' => $verification, 'embedded' => true,
+                ]]);
+                $this->fail('Embedded ' . $verification . ' must be refused locally');
+            } catch (ValidationException) {
+                $this->assertSame([], $this->http->calls);
+            }
+        }
+
+        $this->http->queueJson(200, ['id' => 'assignment']);
+        $this->assignments->create('doc', [[
+            'id' => 'signer',
+            'verification_method' => AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE,
+            'embedded' => false,
+        ]]);
+        $this->assertFalse($this->http->lastCall()['body']['signers'][0]['embedded']);
+    }
+
+    public function testEstimateCostKeepsADigitalCertificateSignerAloneInItsStep(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('alone in its signing step');
+        try {
+            $this->assignments->estimateCost('doc', [
+                ['verification_method' => AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE],
+                ['verification_method' => AssignmentResource::VERIFICATION_EMAIL],
+            ]);
+        } finally {
+            $this->assertSame([], $this->http->calls);
+        }
+    }
+
     public function testCreateNormalizesStringSignersToObjects(): void
     {
         $this->http->queueJson(201, ['id' => 'a1']);

@@ -25,16 +25,16 @@ configuration is required:
 composer require assinafy/php-sdk
 ```
 
-That resolves to the current 2.x release. Pin the constraint explicitly if you prefer:
+That resolves to the current 3.x release. Pin the constraint explicitly if you prefer:
 
 ```bash
-composer require assinafy/php-sdk:^2.10
+composer require assinafy/php-sdk:^3.0
 ```
 
 To install the version described by this documentation:
 
 ```bash
-composer require assinafy/php-sdk:2.10.0
+composer require assinafy/php-sdk:3.0.0
 ```
 
 Each `vMAJOR.MINOR.PATCH` tag also publishes versioned ZIP and tar.gz packages plus SHA-256
@@ -205,12 +205,6 @@ vendor/bin/phpunit --testsuite=integration
 
 GitHub Actions runs offline SDK tests and code-quality checks; it does not call the sandbox or
 need Assinafy credentials. Run the full live suite explicitly from a developer environment.
-
-GitLab retains an optional protected `sandbox` job. Configure its API key and account ID as masked,
-protected CI/CD variables, never in YAML. `RUN_ASSINAFY_SANDBOX_TESTS=1` selects the live job;
-`RUN_ASSINAFY_NOTIFICATION_TESTS=1`, `RUN_ASSINAFY_STATEFUL_TESTS=1`, and
-`RUN_ASSINAFY_DESTRUCTIVE_TESTS=1` enable the corresponding additional side effects. The job fixes
-the sandbox hostname, serializes runs, and disables automatic cancellation so cleanup can finish.
 
 ## Troubleshooting
 

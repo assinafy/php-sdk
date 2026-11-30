@@ -138,6 +138,10 @@ final class LogRedactorTest extends TestCase
         );
         $this->assertStringNotContainsString('PATH_SECRET', $pathCode);
         $this->assertStringContainsString('/sign/' . LogRedactor::PLACEHOLDER, $pathCode);
+
+        $verifyCode = LogRedactor::redactText('{"url":"https://app.example/verify/VERIFY_SECRET"}');
+        $this->assertStringNotContainsString('VERIFY_SECRET', $verifyCode);
+        $this->assertSame('GET documents/hash/verify', LogRedactor::redactText('GET documents/hash/verify'));
     }
 
     public function testRedactsEmbeddedAndDownloadPathTokens(): void

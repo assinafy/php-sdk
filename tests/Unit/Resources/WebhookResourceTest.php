@@ -316,6 +316,17 @@ final class WebhookResourceTest extends TestCase
         }
     }
 
+    public function testDeadlineAndDeliveryEventConstantsMatchThePublishedIds(): void
+    {
+        $this->assertSame('document_expiring', WebhookResource::EVENT_DOCUMENT_EXPIRING);
+        $this->assertSame('document_expired', WebhookResource::EVENT_DOCUMENT_EXPIRED);
+        $this->assertSame('signature_reminder_sent', WebhookResource::EVENT_SIGNATURE_REMINDER_SENT);
+        $this->assertSame(
+            'signature_request_delivery_failed',
+            WebhookResource::EVENT_SIGNATURE_REQUEST_DELIVERY_FAILED
+        );
+    }
+
     public function testContractEventConstantsMatchThePublishedIds(): void
     {
         $this->assertSame('document_contract_updated', WebhookResource::EVENT_DOCUMENT_CONTRACT_UPDATED);
@@ -384,7 +395,6 @@ final class WebhookResourceTest extends TestCase
         yield 'unknown field' => [['secret' => 'x']];
         yield 'relative url' => [['url' => '/hook']];
         yield 'bad email' => [['email' => 'nope']];
-        yield 'empty events' => [['events' => []]];
         yield 'blank event' => [['events' => [' ']]];
         yield 'string flag' => [['signing_enabled' => 'true']];
         yield 'numeric name' => [['name' => 3]];
@@ -402,6 +412,17 @@ final class WebhookResourceTest extends TestCase
         } catch (ValidationException) {
             $this->assertSame([], $http->calls);
         }
+    }
+
+    public function testUpdateEndpointCanClearItsEvents(): void
+    {
+        [$http, $webhooks] = $this->build();
+        $http->queueJson(200, ['id' => 'ep1', 'events' => []]);
+
+        $webhooks->updateEndpoint('ep1', ['events' => []]);
+
+        $this->assertSame(['events' => []], $http->lastCall()['body']);
+        $this->assertSame('[]', json_encode($http->lastCall()['body']['events']));
     }
 
     public function testEndpointIdIsPathEncoded(): void

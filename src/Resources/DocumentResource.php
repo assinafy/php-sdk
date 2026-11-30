@@ -31,6 +31,10 @@ class DocumentResource extends AbstractResource
     public const STATUS_METADATA_READY = 'metadata_ready';
     public const STATUS_PENDING_SIGNATURE = 'pending_signature';
     public const STATUS_PENDING_IDENTITY_REVIEW = 'pending_identity_review';
+    /**
+     * @deprecated `ready` is not a document status; `document_ready` is sent once the
+     *     document is `certificated`. Kept so existing references keep compiling.
+     */
     public const STATUS_READY = 'ready';
     public const STATUS_EXPIRED = 'expired';
     public const STATUS_CERTIFICATING = 'certificating';
@@ -68,20 +72,24 @@ class DocumentResource extends AbstractResource
     /** Max upload size accepted by the API (25 MB). */
     private const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
+    /** File types the API accepts; Word and OpenDocument text files are converted to PDF. */
+    private const UPLOAD_EXTENSIONS = ['pdf', 'doc', 'docx', 'odt'];
+
     /** Max document name length accepted by `PATCH /documents/{id}`. */
     private const MAX_NAME_LENGTH = 255;
 
     /**
-     * Upload a PDF and create a new document.
+     * Upload a PDF, DOC, DOCX or ODT file and create a new document.
      * `POST /accounts/{account_id}/documents`
      *
      * The first step of every signature workflow. The file is checked locally (exists,
-     * readable, PDF, ≤ 25 MB) before any bytes go over the wire.
+     * readable, PDF/DOC/DOCX/ODT, ≤ 25 MB) before any bytes go over the wire. Word and
+     * OpenDocument text files are converted to PDF by the API.
      *
      * The upload returns immediately with `status: uploaded`; the API then renders pages
      * asynchronously. Wait for {@see self::waitUntilReady()} before creating an assignment.
      *
-     * Request: `multipart/form-data` with the PDF under the field name `file`.
+     * Request: `multipart/form-data` with the file under the field name `file`.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -96,8 +104,9 @@ class DocumentResource extends AbstractResource
      *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
      *     ],
      *     'is_closed' => false,
-     *     'has_contract' => false,
      *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
@@ -108,7 +117,8 @@ class DocumentResource extends AbstractResource
      * ```
      *
      * @return array<string, mixed> the created document
-     * @throws ValidationException when the file is missing, not a PDF, or over 25 MB
+     * @throws ValidationException when the file is missing, unreadable, empty, of another type,
+     *     or over 25 MB
      */
     public function upload(#[\SensitiveParameter] string $filePath): array
     {
@@ -132,7 +142,8 @@ class DocumentResource extends AbstractResource
      *
      * Richer than the {@see self::list()} entries: only this route returns `pages` (with the
      * page IDs {@see self::downloadPage()} and `collect` assignments need) and the fully
-     * expanded `assignment`.
+     * expanded `assignment`. `has_contract` appears only on this route (left out when contract
+     * tracking is unavailable, so a missing key means unknown).
      *
      * Request: no parameters.
      *
@@ -152,6 +163,8 @@ class DocumentResource extends AbstractResource
      *     'is_closed' => false,
      *     'has_contract' => false,
      *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
@@ -211,8 +224,9 @@ class DocumentResource extends AbstractResource
      *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *             ],
      *             'is_closed' => false,
-     *             'has_contract' => false,
      *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *             'verification_code' => null,
+     *             'verification_url' => null,
      *             'decline_reason' => null,
      *             'declined_by' => null,
      *             'tags' => [],
@@ -239,11 +253,16 @@ class DocumentResource extends AbstractResource
      * ]
      * ```
      *
-     * @param array<string, scalar> $filters optional `status`, `method`, `search`, `tags`,
-     *     and `sort` (`sort` accepts `name` or `updated_at`; `tags` takes comma-separated tag
-     *     IDs and returns documents having ALL listed tags)
+     * @param array<string, scalar> $filters optional `status`, `envelope_id`, `method`, `search`,
+     *     `tags` and `sort`: `search` matches the document name and signer `full_name`/`email`;
+     *     `tags` takes comma-separated tag IDs and returns documents having ALL listed tags;
+     *     `sort` accepts `name` or `updated_at`, prefixed with `-` for descending (default
+     *     `-updated_at`)
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
+     * @throws ValidationException when `$page` < 1 or `$perPage` is outside 1–100
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when `envelope_id` is not text; 403 when a
+     *     membership, role or OAuth scope refuses it; 404 when the workspace does not exist
      */
     public function list(int $page = 1, int $perPage = 20, array $filters = []): array
     {
@@ -256,11 +275,14 @@ class DocumentResource extends AbstractResource
      * Search documents, returning a lighter representation than {@see self::list()}.
      * `GET /accounts/{account_id}/documents/search`
      *
-     * Matches `$term` against the document name. Entries omit `assignment` and `pages`,
+     * Matches `$term` against the document name and the signers' `full_name` and `email`.
+     * Entries omit `assignment` and `pages`,
      * which makes this the cheaper choice for type-ahead and pickers; fetch the full record
      * with {@see self::get()} once the user picks one.
      *
-     * Request (query string): `search`, `page`, `per-page`, plus an optional `status` filter.
+     * Request (query string): `search`, `page`, `per-page`, plus optional `status`,
+     * `envelope_id` and `sort` (`name` or `updated_at`, `-` prefix for descending; default
+     * `-updated_at`).
      *
      * Example query (no request body):
      * ```php
@@ -284,8 +306,9 @@ class DocumentResource extends AbstractResource
      *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *             ],
      *             'is_closed' => false,
-     *             'has_contract' => false,
      *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *             'verification_code' => null,
+     *             'verification_url' => null,
      *             'decline_reason' => null,
      *             'declined_by' => null,
      *             'tags' => [],
@@ -302,10 +325,12 @@ class DocumentResource extends AbstractResource
      * ]
      * ```
      *
-     * @param array<string, scalar> $filters additional optional filters, e.g. `status`
+     * @param array<string, scalar> $filters optional `status`, `envelope_id` and `sort`
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      * @throws ValidationException when `$page` < 1 or `$perPage` is outside 1–100
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when `envelope_id` is not text; 403 when a
+     *     membership, role or OAuth scope refuses it; 404 when the workspace does not exist
      */
     public function search(string $term, int $page = 1, int $perPage = 20, array $filters = []): array
     {
@@ -326,7 +351,8 @@ class DocumentResource extends AbstractResource
      *
      * The API normalises the name server-side: diacritics are stripped and unsupported
      * characters become dashes, so `"renamed áç.pdf"` is stored as `"renamed ac.pdf"`.
-     * Max 255 characters.
+     * Max 255 characters. The response omits `assignment` and `pages`; read them with
+     * {@see self::get()}.
      *
      * Request body:
      * ```
@@ -347,23 +373,14 @@ class DocumentResource extends AbstractResource
      *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'has_contract' => false,
      *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
      *     'created_at' => '2026-09-01T12:00:00Z',
      *     'updated_at' => '2026-09-01T12:00:00Z',
-     *     'assignment' => null,
-     *     'pages' => [
-     *         [
-     *             'id' => 'page-id',
-     *             'number' => 1,
-     *             'height' => 1651,
-     *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
-     *         ],
-     *     ],
      * ]
      * ```
      *
@@ -401,6 +418,13 @@ class DocumentResource extends AbstractResource
      * {@see self::statuses()} for the authoritative list. A document mid-certification
      * cannot be removed. Certified documents are also retained and cannot be deleted.
      *
+     * A document in `pending_signature` or `pending_identity_review` is cancelled first, as
+     * {@see self::cancel()} does: its signers and owner are notified and the cancellation is
+     * recorded. Use {@see self::cancel()} to cancel it and keep it. A document of an
+     * envelope, or one taken out of it, cannot be deleted while any of the envelope's
+     * documents is open; cancel the envelope with {@see EnvelopeResource::cancel()} first.
+     * Authentication: configured API key or workspace Bearer token (`documents:write` for OAuth).
+     *
      * Request: no body.
      *
      * Example response (SDK return; optional fields depend on state):
@@ -414,7 +438,10 @@ class DocumentResource extends AbstractResource
      *
      * @return array<array-key, mixed> the raw envelope
      * @throws ValidationException when `$documentId` is empty
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 from a non-deletable status
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the document is certificated, or still
+     *     being uploaded or processed; 403 when a membership, role or OAuth scope refuses it;
+     *     404 when the document does not exist; 409 with `getErrorCode()` `EnvelopeOpen` when its
+     *     envelope is still open
      */
     public function delete(string $documentId): array
     {
@@ -424,6 +451,58 @@ class DocumentResource extends AbstractResource
         $response = $this->httpClient->delete("documents/{$documentId}");
 
         return $response->getData() ?? [];
+    }
+
+    /**
+     * Cancel a document out for signature and keep it.
+     * `PUT /documents/{document_id}/cancel`
+     *
+     * Allowed from `pending_signature` or `pending_identity_review`. The document moves to
+     * `rejected_by_user`, its signers and owner are notified, and the document, its files
+     * and its activity history are retained. {@see self::delete()} runs the same
+     * cancellation before deleting. A document in an open envelope is cancelled through
+     * {@see EnvelopeResource::cancel()} or {@see EnvelopeResource::removeDocument()}.
+     * Authentication: configured API key or workspace Bearer token (`documents:write` for OAuth).
+     *
+     * Request: no body.
+     *
+     * Example response (SDK return; optional fields depend on state):
+     * ```php
+     * [
+     *     'resource' => 'document',
+     *     'id' => 'document-id',
+     *     'account_id' => 'account-id',
+     *     'template_id' => null,
+     *     'name' => 'agreement.pdf',
+     *     'status' => 'rejected_by_user',
+     *     'artifacts' => [
+     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
+     *     ],
+     *     'is_closed' => true,
+     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
+     *     'decline_reason' => null,
+     *     'declined_by' => null,
+     *     'tags' => [],
+     *     'created_at' => '2026-09-01T12:00:00Z',
+     *     'updated_at' => '2026-09-01T12:30:00Z',
+     * ]
+     * ```
+     *
+     * @return array<string, mixed> the cancelled document
+     * @throws ValidationException when `$documentId` is empty
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 outside the two cancellable statuses;
+     *     409 with `getErrorCode()` `EnvelopeOpen` (the document's envelope is open) or
+     *     `DocumentClosed` (every signer has signed)
+     */
+    public function cancel(string $documentId): array
+    {
+        $this->logger->info('Cancelling document', ['document_id' => $documentId]);
+
+        $documentId = $this->pathSegment($documentId, 'document ID');
+
+        return $this->extractData($this->httpClient->put("documents/{$documentId}/cancel")->getData() ?? []);
     }
 
     /**
@@ -678,6 +757,10 @@ class DocumentResource extends AbstractResource
      *         'deletable' => true,
      *     ],
      *     [
+     *         'code' => 'pending_identity_review',
+     *         'deletable' => true,
+     *     ],
+     *     [
      *         'code' => 'rejected_by_user',
      *         'deletable' => true,
      *     ],
@@ -718,6 +801,7 @@ class DocumentResource extends AbstractResource
      *     'signer_count' => '1',
      *     'completed_count' => 1,
      *     'completed_at' => '2023-01-27T19:27:44Z',
+     *     'certificated_at' => '2023-01-27T19:27:45Z',
      *     'verified_at' => '2023-01-27T19:27:46Z',
      *     'is_valid' => true,
      *     'message' => '',
@@ -732,7 +816,7 @@ class DocumentResource extends AbstractResource
      * [
      *   'hash' => 'resource-id', 'id' => null, 'agreement_code' => null, 'status' => null,
      *   'page_count' => null, 'signer_count' => null, 'completed_count' => null,
-     *   'completed_at' => null, 'verified_at' => '2026-08-27T22:20:03Z',
+     *   'completed_at' => null, 'certificated_at' => null, 'verified_at' => '2026-08-27T22:20:03Z',
      *   'is_valid' => false, 'message' => 'Documento não assinado ou não encontrado.',
      * ]
      * ```
@@ -1012,7 +1096,11 @@ class DocumentResource extends AbstractResource
      * Instantiates a prepared template — its field placements are reused, so no `entries`
      * are needed here. Each signer binds to one of the template's `roles`; read the role IDs
      * from {@see TemplateResource::get()}. Unlike {@see self::upload()} this creates the
-     * document *and* dispatches its assignment in one call.
+     * document *and* requests its assignment in one call. Roles, fields and balance are
+     * checked before the response; the assignment is then created in the background, so the
+     * response has `status: uploaded` and `assignment: null`. Follow the outcome with
+     * {@see self::get()} or webhooks: `pending_signature` with `assignment_created` on success,
+     * or `failed` with `document_processing_failed` (nothing charged) on failure.
      *
      * Signer roles and field placements are configured in the Assinafy web app; a template
      * created through the API carries only the default `Editor` role.
@@ -1023,7 +1111,7 @@ class DocumentResource extends AbstractResource
      *   'signers' => [
      *     [
      *       'role_id'              => 'role-id',  // required
-     *       'id'                   => 'signer-id',   // required
+     *       'id'                   => 'signer-id',   // send id, or email (and name) instead
      *       'verification_method'  => 'Email',
      *       'notification_methods' => ['Email'],
      *       'step'                 => 1,
@@ -1047,14 +1135,14 @@ class DocumentResource extends AbstractResource
      *     'account_id' => 'account-id',
      *     'template_id' => 'template-id',
      *     'name' => 'agreement.pdf',
-     *     'status' => 'metadata_ready',
+     *     'status' => 'uploaded',
      *     'artifacts' => [
      *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'has_contract' => false,
      *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
@@ -1084,6 +1172,10 @@ class DocumentResource extends AbstractResource
      *     a later price increase can produce failed status and document_processing_failed.
      * @return array<string, mixed> the created document
      * @throws ValidationException when `$signers` is empty or an entry is malformed
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the roles, signers, methods or editor
+     *     fields cannot make a document or the balance is short; 403 `FreePlanSignerLimit`,
+     *     `PlanRestricted` or `InsufficientScope`; 404 for an unknown template or a deleted
+     *     idempotent result; 409 `CreditCeilingExceeded` or `IdempotencyKeyInUse`
      */
     public function createFromTemplate(
         string $templateId,
@@ -1212,6 +1304,8 @@ class DocumentResource extends AbstractResource
      *     'is_closed' => false,
      *     'has_contract' => false,
      *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
@@ -1273,8 +1367,7 @@ class DocumentResource extends AbstractResource
      * `true` once every signer has completed, including while certification is in progress.
      *
      * Client-side helper over {@see self::get()} — costs one API call. True for
-     * `pending_identity_review`, `ready`,
-     * `certificating` and `certificated`, so it answers "is everyone done signing?" rather
+     * `pending_identity_review`, `certificating` and `certificated`, so it answers "is everyone done signing?" rather
      * than "is the certified PDF downloadable?". For the latter, compare `status` against
      * {@see self::STATUS_CERTIFICATED} directly.
      *
@@ -1379,9 +1472,10 @@ class DocumentResource extends AbstractResource
     }
 
     /**
-     * Assert a file can be uploaded as a document or template: it must be a readable
-     * PDF with a header and end marker, and not exceed the 25 MB API limit. Shared with
-     * {@see TemplateResource::create()} so both upload paths enforce identical constraints.
+     * Assert a file can be uploaded as a document or template: a readable, non-empty PDF,
+     * DOC, DOCX or ODT file of at most 25 MB; a PDF must also carry a header and end marker.
+     * The API converts Word and OpenDocument files to PDF and checks their contents. Shared
+     * with {@see TemplateResource::create()} so both upload paths enforce identical constraints.
      *
      * Local only: no authentication, request or response body.
      * ```php
@@ -1389,7 +1483,7 @@ class DocumentResource extends AbstractResource
      * // Returns normally for a readable PDF within the limit; otherwise throws.
      * ```
      *
-     * @param string $filePath the local regular PDF file
+     * @param string $filePath the local regular `.pdf`, `.doc`, `.docx` or `.odt` file
      * @return void
      * @throws ValidationException when the file is missing, unreadable, invalid, or too large
      */
@@ -1399,8 +1493,11 @@ class DocumentResource extends AbstractResource
             throw new ValidationException('File not found', ['file_path' => $filePath]);
         }
 
-        if (strtolower(pathinfo($filePath, PATHINFO_EXTENSION)) !== 'pdf') {
-            throw new ValidationException('Only PDF files are supported', ['file_path' => $filePath]);
+        $extension = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+        if (!in_array($extension, self::UPLOAD_EXTENSIONS, true)) {
+            throw new ValidationException('Only PDF, DOC, DOCX and ODT files are supported', [
+                'file_path' => $filePath,
+            ]);
         }
 
         if (!is_readable($filePath)) {
@@ -1415,7 +1512,7 @@ class DocumentResource extends AbstractResource
         try {
             $metadata = fstat($handle);
             if ($metadata === false || $metadata['size'] <= 0) {
-                throw new ValidationException('File is not a valid PDF', ['file_path' => $filePath]);
+                throw new ValidationException('File is empty', ['file_path' => $filePath]);
             }
 
             $size = $metadata['size'];
@@ -1427,6 +1524,10 @@ class DocumentResource extends AbstractResource
                     'file_size' => $size,
                     'max_size' => self::MAX_UPLOAD_BYTES,
                 ]);
+            }
+
+            if ($extension !== 'pdf') {
+                return;
             }
 
             $header = fread($handle, min(1024, $size));
@@ -1449,7 +1550,7 @@ class DocumentResource extends AbstractResource
 
     /**
      * Assert that `$artifact` is one of the documented artifact names. Shared with
-     * {@see SignerDocumentResource::download()} so both download paths validate identically.
+     * {@see EnvelopeResource::download()} so both download paths validate identically.
      *
      * Local only: no authentication, request or response body.
      * ```php

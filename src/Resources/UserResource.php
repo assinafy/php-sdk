@@ -38,12 +38,15 @@ class UserResource extends AbstractResource
      * Get the user represented by the configured API key or a Bearer token.
      * `GET /users/self`
      *
-     * The "who am I" call — use it to confirm a credential works and to discover which
-     * accounts it can reach.
+     * The "who am I" call — use it to confirm a credential works and to read the user's
+     * profile, including whether two-factor login is enabled (`is_mfa_enabled`).
+     *
+     * Not available to OAuth access tokens (`403`); an OAuth app reads the user's identity
+     * from {@see OAuthResource::userinfo()}.
      *
      * Request: no parameters.
      *
-     * The live API answers with `data: { user, accounts }`:
+     * The API answers with `data: { user, accounts }`:
      * ```
      * [
      *   'status'  => 200,
@@ -53,7 +56,8 @@ class UserResource extends AbstractResource
      *       'id' => 'resource-id', 'name' => 'Jane Doe',
      *       'email' => 'user@example.com', 'telephone' => null, 'government_id' => '',
      *       'is_email_verified' => true, 'has_accepted_terms' => true,
-     *       'is_password_set' => true, 'created_at' => '2026-05-12T18:05:11Z',
+     *       'is_password_set' => true, 'is_mfa_enabled' => true,
+     *       'created_at' => '2026-05-12T18:05:11Z',
      *       'to_be_deleted_at' => null,
      *     ],
      *     'accounts' => [
@@ -65,10 +69,9 @@ class UserResource extends AbstractResource
      * ]
      * ```
      *
-     * The published contract instead declares `data` to be the user object directly. This
-     * method returns the **user** either way — it unwraps the nested `user` key when present.
-     * Use {@see AccountResource::list()} for the workspace list rather than relying on the
-     * `accounts` key, which the documented shape does not carry.
+     * This method returns only the **user**: it unwraps the nested `user` key, and also accepts
+     * a `data` that is the user object itself. Use {@see AccountResource::list()} for the
+     * workspace list.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -81,16 +84,20 @@ class UserResource extends AbstractResource
      *     'is_email_verified' => false,
      *     'has_accepted_terms' => true,
      *     'is_password_set' => true,
+     *     'is_mfa_enabled' => false,
      *     'created_at' => '2023-03-03T11:51:34Z',
      *     'to_be_deleted_at' => null,
      * ]
      * ```
      *
      * @throws ValidationException when called on a public client without an access token
+     * @throws \Assinafy\SDK\Exceptions\ApiException 401 on an invalid credential; 403 for an
+     *     OAuth access token
      *
      * @return array{id?: string, name?: string, email?: string, telephone?: string|null,
      *     government_id?: string|null, is_email_verified?: bool, has_accepted_terms?: bool,
-     *     is_password_set?: bool, created_at?: string, to_be_deleted_at?: string|null}
+     *     is_password_set?: bool, is_mfa_enabled?: bool, created_at?: string,
+     *     to_be_deleted_at?: string|null}
      */
     public function get(#[\SensitiveParameter] ?string $accessToken = null): array
     {
@@ -102,9 +109,8 @@ class UserResource extends AbstractResource
 
         $data = $this->extractData($response->getData() ?? []);
 
-        // OpenAPI declares data: AuthUser. The current sandbox instead returns
-        // data: {user: AuthUser, accounts: AuthAccount[]}; normalize both shapes
-        // to this method's documented AuthUser return contract.
+        // data is {user: AuthUser, accounts: AuthAccount[]}; a bare AuthUser is also
+        // accepted. Both normalize to this method's documented AuthUser return contract.
         if (isset($data['user']) && is_array($data['user'])) {
             return $data['user'];
         }
@@ -117,21 +123,27 @@ class UserResource extends AbstractResource
      * `GET /users/self/stats`
      *
      * The cross-account counterpart to {@see AccountResource::stats()}: identical series
-     * shape, but totalled over every workspace rather than scoped to one.
+     * shape, but totalled over every workspace rather than scoped to one. Monthly mode
+     * returns the latest 12 months, most recent first; daily mode returns every day of
+     * `$month`.
      *
-     * Request (query string): `granularity=monthly|daily`, plus `month=YYYY-MM` which is
-     * required for `daily` and optional for `monthly`.
+     * Not available to OAuth access tokens (`403`): a token is bound to one workspace, so an
+     * OAuth app reads that workspace's figures from {@see AccountResource::stats()}.
+     *
+     * Request (query string): `granularity=monthly|daily`, plus `month=YYYY-MM`, which is
+     * required for `daily` and ignored by the API for `monthly`.
      *
      * Example query (no request body):
      * ```php
-     * ['granularity' => 'monthly', 'month' => '2026-09']
+     * ['granularity' => 'daily', 'month' => '2026-09']
      * ```
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return; one row per day, `period` is `YYYY-MM-DD` — `YYYY-MM`
+     * in monthly mode):
      * ```php
      * [
      *     [
-     *         'period' => '2026-09',
+     *         'period' => '2026-09-01',
      *         'documents_uploaded' => 0,
      *         'documents_sent' => 0,
      *         'signature_requests' => 0,
@@ -153,6 +165,8 @@ class UserResource extends AbstractResource
      *
      * @throws ValidationException on an unknown granularity, or on `daily` without a
      *     `YYYY-MM` month
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 on an invalid month; 403 for an OAuth
+     *     access token
      *
      * @return array<int, array{period: string, documents_uploaded: int, documents_sent: int,
      *     signature_requests: int, signature_requests_notification_email: int,
@@ -191,6 +205,9 @@ class UserResource extends AbstractResource
      * All 13 keys are always returned; everything defaults to `true`. The codes are
      * available as {@see self::NOTIFICATION_PREFERENCE_CODES}.
      *
+     * Not available to third-party OAuth applications (`403`), whatever their scopes: these
+     * are the user's personal settings.
+     *
      * Request: no parameters.
      *
      * Example response (SDK return; optional fields depend on state):
@@ -215,6 +232,7 @@ class UserResource extends AbstractResource
      * Available in production and sandbox; access depends on the authenticated account.
      *
      * @throws ValidationException when called on a public client without an access token
+     * @throws \Assinafy\SDK\Exceptions\ApiException 403 for a third-party OAuth access token
      *
      * @return array{DocumentCompleted?: bool, SignerDeclined?: bool,
      *     DocumentCancelled?: bool, DocumentAboutToExpire?: bool, DocumentExpired?: bool,
@@ -247,6 +265,9 @@ class UserResource extends AbstractResource
      * likewise rejects an unknown code, a non-boolean value, or an empty body with 400 and
      * writes nothing.
      *
+     * Not available to third-party OAuth applications (`403`), whatever their scopes: these
+     * are the user's personal settings.
+     *
      * Request body (at least one key required):
      * ```
      * ['DocumentAboutToExpire' => false, 'SignerWhatsappFailed' => false]
@@ -275,6 +296,8 @@ class UserResource extends AbstractResource
      *
      * @throws ValidationException when `$preferences` is empty, a code is unknown, or a
      *     value is not a boolean
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the API rejects the map; 403 for
+     *     a third-party OAuth access token
      * @param array<array-key, mixed> $preferences
      * @return array{DocumentCompleted?: bool, SignerDeclined?: bool,
      *     DocumentCancelled?: bool, DocumentAboutToExpire?: bool, DocumentExpired?: bool,

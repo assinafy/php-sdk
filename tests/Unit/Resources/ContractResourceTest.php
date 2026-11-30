@@ -110,6 +110,16 @@ final class ContractResourceTest extends TestCase
         $this->assertNull($this->http->lastCall()['body']);
     }
 
+    public function testRenewRequiresTermOrEndDateBeforeAnyRequest(): void
+    {
+        $this->expectException(ValidationException::class);
+        try {
+            $this->contracts->renew('doc1', ['value' => 126000, 'end_date' => '']);
+        } finally {
+            $this->assertSame([], $this->http->calls);
+        }
+    }
+
     public function testEveryMethodRejectsAnEmptyDocumentId(): void
     {
         foreach (

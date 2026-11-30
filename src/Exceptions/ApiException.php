@@ -44,6 +44,19 @@ class ApiException extends AssinafyException
     }
 
     /**
+     * The machine-readable refusal code (`PlanRestricted`, `DocumentClosed`, `TagInUse`, …),
+     * or `null` when the API sent none. Branch on this rather than on the message, which is
+     * written for people and may change. Field-level `400`s list each field in
+     * `getResponseData()['errors']` as `['field' => …, 'code' => …, 'message' => …]`.
+     */
+    public function getErrorCode(): ?string
+    {
+        $code = $this->responseData['code'] ?? null;
+
+        return is_string($code) ? $code : null;
+    }
+
+    /**
      * Response headers retained for request IDs, pagination diagnostics, rate limits,
      * and `Retry-After` handling.
      *

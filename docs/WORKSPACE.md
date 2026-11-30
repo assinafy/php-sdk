@@ -24,8 +24,11 @@ API key/user-session authentication or OAuth `account:read` is required. The exp
 ]
 ```
 
-The flags describe the current subscription, not a guarantee that a particular assignment can be
-created: credits, signer identity, assignment rules and later plan changes still apply.
+Without the expansion the response is the same minus `signing_features`. `limits` is returned only
+by this call, not by `list()`, `create()` or `update()`; `webhook_endpoints` is `1`, or `3` with the
+Multiple Webhooks feature. The flags describe the current subscription, not a guarantee that a
+particular assignment can be created: credits, signer identity, assignment rules and later plan
+changes still apply.
 
 `accounts()->usage(): array` sends `GET /accounts/{accountId}/usage` without query or body.
 It requires an API key or user session. Third-party OAuth applications receive `403` regardless

@@ -36,6 +36,14 @@ class WebhookResource extends AbstractResource
     public const EVENT_ASSIGNMENT_CREATED = 'assignment_created';
     public const EVENT_SIGNATURE_REQUESTED = 'signature_requested';
     public const EVENT_DOCUMENT_READY = 'document_ready';
+    /** Signing deadline under 24 hours away; signers still to sign were warned. No payload. */
+    public const EVENT_DOCUMENT_EXPIRING = 'document_expiring';
+    /** Signing deadline passed with signatures missing; the document is now `expired`. No payload. */
+    public const EVENT_DOCUMENT_EXPIRED = 'document_expired';
+    /** A resend reminder went out; one event per notification method, named in `notification_method`. */
+    public const EVENT_SIGNATURE_REMINDER_SENT = 'signature_reminder_sent';
+    /** WhatsApp reported an invitation or reminder undeliverable; payload carries the number used. */
+    public const EVENT_SIGNATURE_REQUEST_DELIVERY_FAILED = 'signature_request_delivery_failed';
     public const EVENT_SIGNER_CREATED = 'signer_created';
     public const EVENT_SIGNER_EMAIL_VERIFIED = 'signer_email_verified';
     public const EVENT_SIGNER_WHATSAPP_VERIFIED = 'signer_whatsapp_verified';
@@ -100,6 +108,8 @@ class WebhookResource extends AbstractResource
      *     'is_active' => true,
      *     'url' => 'https://example.com/hooks/assinafy',
      *     'email' => 'ops@example.com',
+     *     'is_held' => false,
+     *     'held_since' => null,
      *     'updated_at' => '2023-05-10T14:58:24Z',
      * ]
      * ```
@@ -129,7 +139,7 @@ class WebhookResource extends AbstractResource
     }
 
     /**
-     * Get the current webhook subscription — the oldest endpoint (or null if none exists).
+     * Get the current webhook subscription — the oldest endpoint.
      * `GET /accounts/{account_id}/webhooks/subscriptions`
      *
      * Request: no parameters. OAuth scope: `account:read`.
@@ -141,16 +151,18 @@ class WebhookResource extends AbstractResource
      *     'is_active' => true,
      *     'url' => 'https://example.com/hooks/assinafy',
      *     'email' => 'person@example.com',
+     *     'is_held' => false,
+     *     'held_since' => null,
      *     'updated_at' => '2023-05-10T14:58:24Z',
      * ]
      * ```
      *
-     * Returns `null` — not an empty array — when the workspace has never configured one,
-     * although a never-configured workspace may instead answer with an inactive subscription
-     * carrying an empty `url`; {@see self::activate()} rejects both shapes.
+     * A workspace that has never configured one gets a blank subscription: `'events' => []`
+     * with `url`, `email`, `held_since` and `updated_at` all `null`; {@see self::activate()}
+     * rejects it. The `null` return is a defensive fallback for a response with empty `data`.
      *
-     * @return array<string, mixed>|null the subscription, or null when none exists; a new
-     *     account can instead return an inactive subscription with an empty `url`
+     * @return array<string, mixed>|null the subscription (a blank with `url` null when
+     *     none is configured), or null when the response carries no data
      */
     public function get(): ?array
     {
@@ -178,6 +190,8 @@ class WebhookResource extends AbstractResource
      *     'is_active' => false,
      *     'url' => 'https://example.com/hooks/assinafy',
      *     'email' => 'person@example.com',
+     *     'is_held' => false,
+     *     'held_since' => null,
      *     'updated_at' => '2023-05-10T14:58:24Z',
      * ]
      * ```
@@ -207,6 +221,8 @@ class WebhookResource extends AbstractResource
      *   'is_active'  => true,
      *   'url'        => 'https://example.com/hooks/assinafy',
      *   'email'      => 'ops@example.com',
+     *   'is_held'    => false,
+     *   'held_since' => null,
      *   'updated_at' => '2026-08-27T18:02:44Z',
      * ]
      * ```
@@ -302,7 +318,7 @@ class WebhookResource extends AbstractResource
      * Example response (SDK return):
      * ```php
      * [
-     *     'resource' => 'webhook_endpoint',
+     *     'resource' => 'activity_event_subscription',
      *     'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
      *     'name' => 'ERP',
      *     'url' => 'https://example.com/webhooks/assinafy',
@@ -366,7 +382,7 @@ class WebhookResource extends AbstractResource
      * Example response (SDK return):
      * ```php
      * [
-     *     'resource' => 'webhook_endpoint',
+     *     'resource' => 'activity_event_subscription',
      *     'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
      *     'name' => 'ERP',
      *     'url' => 'https://example.com/webhooks/assinafy',
@@ -398,8 +414,10 @@ class WebhookResource extends AbstractResource
      * A partial update: only the keys sent change. A changed `url` must use HTTPS and cannot
      * repeat another endpoint's (`400`). Changing the URL or setting `is_active` to true lifts
      * a delivery hold. Turning `signing_enabled` on generates a secret when the endpoint has
-     * none and keeps the existing one otherwise; turning it off discards the secret.
-     * OAuth scope: `webhooks:write`.
+     * none and keeps the existing one otherwise; turning it off discards the secret. When this
+     * request turns signing on, the response carries the new `secret` once, as on create;
+     * otherwise `secret` is absent. `events: []` stops deliveries to the endpoint until events
+     * are added again. OAuth scope: `webhooks:write`.
      *
      * Request body (any subset, at least one key):
      * ```php
@@ -416,7 +434,7 @@ class WebhookResource extends AbstractResource
      * Example response (SDK return, the updated endpoint):
      * ```php
      * [
-     *     'resource' => 'webhook_endpoint',
+     *     'resource' => 'activity_event_subscription',
      *     'id' => '65f1c2a9b3e4d5f60718293a4b5c6d7e',
      *     'name' => 'ERP',
      *     'url' => 'https://example.com/webhooks/assinafy',
@@ -428,6 +446,7 @@ class WebhookResource extends AbstractResource
      *     'signing_enabled' => true,
      *     'created_at' => '2026-10-01T12:00:00Z',
      *     'updated_at' => '2026-10-01T12:00:00Z',
+     *     'secret' => 'whsec_<base64-key>', // only when this request turned signing on
      * ]
      * ```
      *
@@ -445,7 +464,7 @@ class WebhookResource extends AbstractResource
         foreach ($changes as $field => $value) {
             $valid = match ($field) {
                 'url', 'email', 'name' => is_string($value),
-                'events' => is_array($value) && $value !== [],
+                'events' => is_array($value),
                 'is_active', 'signing_enabled' => is_bool($value),
                 default => throw new ValidationException("Unknown webhook endpoint field: {$field}"),
             };
@@ -491,12 +510,12 @@ class WebhookResource extends AbstractResource
     }
 
     /**
-     * Delete the endpoint whose registered URL matches exactly and free its slot.
+     * Delete every endpoint whose registered URL matches exactly and free their slots.
      * `DELETE /accounts/{accountId}/webhooks/endpoints`
      *
      * Authentication: API key or workspace Bearer token (OAuth scope webhooks:write).
      * Query: ['url' => 'https://example.com/hooks/assinafy']; no request body.
-     * The endpoint must belong to the configured workspace. Query strings are part of the URL.
+     * Only the configured workspace's endpoints match. Query strings are part of the URL.
      * ```php
      * $client->webhooks()->deleteEndpointByUrl('https://example.com/hooks/assinafy');
      * // SDK response: [] (the unwrapped data array).
@@ -592,14 +611,17 @@ class WebhookResource extends AbstractResource
     }
 
     /**
-     * Send one signed test delivery. POST /accounts/{accountId}/webhooks/endpoints/{endpointId}/test.
+     * Send one test delivery. POST /accounts/{accountId}/webhooks/endpoints/{endpointId}/test.
+     * Signed like any delivery when the endpoint has signing enabled.
      * API key/user session or OAuth webhooks:write. No body. Works on inactive/held endpoints
      * without lifting the hold; limited to 10 tests per user per 10 minutes, with a 10-second timeout.
      * Response: ['resource' => 'activity_dispatching_history', 'id' => 'dispatch-id',
      * 'event' => 'webhook_test', 'endpoint_id' => 'endpoint-id', 'kind' => 'manual',
-     * 'delivered' => true, 'http_status' => 200, 'response_body' => 'OK', 'error' => null].
-     * Full dispatch fields match dispatches(). webhook_test cannot be subscribed to.
+     * 'delivered' => true, 'duration_ms' => 184, 'http_status' => 200, 'response_body' => 'OK',
+     * 'error' => null]. Full dispatch fields match dispatches(). webhook_test cannot be subscribed to.
      * @return array<string, mixed>
+     * @throws \Assinafy\SDK\Exceptions\ApiException 404 when the endpoint does not exist, 429 past
+     *     10 tests per user per 10 minutes
      */
     public function testEndpoint(string $endpointId): array
     {
@@ -618,7 +640,7 @@ class WebhookResource extends AbstractResource
      *
      * Request: no parameters.
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return, abridged):
      * ```php
      * [
      *     [
@@ -626,66 +648,19 @@ class WebhookResource extends AbstractResource
      *         'description' => 'Triggered when the User has uploaded a Document',
      *     ],
      *     [
-     *         'id' => 'document_metadata_ready',
-     *         'description' => 'Triggered when the document is ready to be prepared. The the document has been'
-     *             . ' normalized to PDF and its pages are available.',
-     *     ],
-     *     [
-     *         'id' => 'document_prepared',
-     *         'description' => 'Triggered when the User as subject prepares a Document.',
-     *     ],
-     *     [
-     *         'id' => 'assignment_created',
-     *         'description' => 'Triggered when the User created an assignment for a Document. Includes a'
-     *             . ' snapshot of the creator profile (name, email, telephone) and origin IP/user-agent.',
-     *     ],
-     *     [
      *         'id' => 'signature_requested',
      *         'description' => 'Triggered when the User requested signature of a Document',
-     *     ],
-     *     [
-     *         'id' => 'document_ready',
-     *         'description' => 'Triggered when the last Signer of the assignment signs the Document, as a'
-     *             . ' result, the document status becomes ready.',
-     *     ],
-     *     [
-     *         'id' => 'signer_created',
-     *         'description' => 'Triggered when the User created a Signer',
-     *     ],
-     *     [
-     *         'id' => 'signer_email_verified',
-     *         'description' => 'Triggered when Signer\'s email has been verified by a verification code linked to a Document',
-     *     ],
-     *     [
-     *         'id' => 'signer_whatsapp_verified',
-     *         'description' => 'Triggered when Signer\'s WhatsApp phone number has been verified by a verification code linked to a Document',
-     *     ],
-     *     [
-     *         'id' => 'signer_data_confirmed',
-     *         'description' => 'Triggered when Signer\'s data has been confirmed',
      *     ],
      *     [
      *         'id' => 'signer_signed_document',
      *         'description' => 'Triggered when the Signer signed a Document',
      *     ],
-     *     [
-     *         'id' => 'signer_viewed_document',
-     *         'description' => 'Triggered when the Signer viewed a Document for the first time',
-     *     ],
-     *     [
-     *         'id' => 'signer_rejected_document',
-     *         'description' => 'Triggered when the Signer rejected signing a Document',
-     *     ],
-     *     [
-     *         'id' => 'user_rejected_document',
-     *         'description' => 'Triggered when document has been cancelled.',
-     *     ],
-     *     [
-     *         'id' => 'document_processing_failed',
-     *         'description' => 'Unprocessable document, either invalid or the system couldn\'t process it',
-     *     ],
+     *     // …
      * ]
      * ```
+     *
+     * `document_ready` is sent once the document status is `certificated` and `artifacts`
+     * holds the signed files.
      *
      * @return array<int, array{id: string, description: string}>
      */
@@ -701,8 +676,8 @@ class WebhookResource extends AbstractResource
      * `GET /accounts/{account_id}/webhooks`
      *
      * The delivery log — what was sent, where, and whether it landed. Each entry embeds the
-     * exact `payload` that was POSTed, so a failed delivery can be replayed or inspected
-     * without reproducing the original event.
+     * delivered body as `payload`, with its dates shown as ISO 8601 strings, so a delivery
+     * can be inspected without reproducing the original event.
      *
      * Request (query string): `endpoint_id`, `event`, `delivered` (`true`/`false`), `from`
      * and `to` (Unix timestamps), `page`, `per-page`. OAuth scope: `documents:read`.
@@ -734,6 +709,7 @@ class WebhookResource extends AbstractResource
      *             'attempt' => 1,
      *             'kind' => 'scheduled',
      *             'will_retry' => false,
+     *             'duration_ms' => 184,
      *             'http_status' => 200,
      *             'response_body' => 'OK',
      *             'error' => null,
@@ -781,8 +757,10 @@ class WebhookResource extends AbstractResource
      * Manually retry a single webhook dispatch.
      * `POST /accounts/{account_id}/webhooks/{dispatch_id}/retry`
      *
-     * Re-sends the original payload byte-for-byte to the currently configured endpoint — use
-     * it after fixing an outage. `$dispatchId` is the `id` of an entry from
+     * Sends the entry's event again, once, to the entry's endpoint at its current URL, even
+     * while the endpoint is held — use it after fixing an outage. The body is rebuilt with
+     * `subject` and `object` in their current state and keeps the same `webhook-id`; a
+     * delivered retry lifts the hold. `$dispatchId` is the `id` of an entry from
      * {@see self::dispatches()}.
      *
      * A retry creates a **new** dispatch record rather than mutating the old one, so the
@@ -805,6 +783,7 @@ class WebhookResource extends AbstractResource
      *     'attempt' => 1,
      *     'kind' => 'manual',
      *     'will_retry' => false,
+     *     'duration_ms' => 184,
      *     'http_status' => 200,
      *     'response_body' => 'OK',
      *     'error' => null,
@@ -816,7 +795,8 @@ class WebhookResource extends AbstractResource
      * @return array<string, mixed> the new dispatch record
      * @throws ValidationException when `$dispatchId` is empty
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the webhook subscription is
-     *     inactive or the event type is not subscribed; 404 when the dispatch does not exist
+     *     inactive, the event type is not subscribed or the entry is a `webhook_test` (send
+     *     another test instead); 404 when the dispatch does not exist
      */
     public function retryDispatch(string $dispatchId): array
     {

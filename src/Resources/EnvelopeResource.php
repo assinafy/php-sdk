@@ -50,6 +50,7 @@ class EnvelopeResource extends AbstractResource
      * Response: the DocumentEnvelope array illustrated in docs/ENVELOPES.md.
      * An optional Idempotency-Key replays the original result without charging again.
      * A 200 means creation succeeded; inspect notification_history for delivery failures.
+     * Free plans allow up to three distinct signers per envelope (403 FreePlanSignerLimit).
      * @param array<string, mixed> $data complete EnvelopeCreateRequest, including optional max_total_credits
      * @param string|null $idempotencyKey unique per intended envelope; preserve on ambiguous failures
      * @return array<string, mixed> created envelope
@@ -189,6 +190,8 @@ class EnvelopeResource extends AbstractResource
      * 'expires_at' => null, 'copy_receiver_ids' => [], 'max_total_credits' => 0].
      * Response: DocumentEnvelope from docs/ENVELOPES.md, with the new document last.
      * Only existing envelope signers may participate. Sends invitations; certificate signatures cost credits.
+     * An envelope holds up to 20 documents at a time and 60 over its life, removed ones included;
+     * past either limit the API returns 400. A closed envelope returns 409 EnvelopeClosed.
      * @param string $envelopeId open envelope ID
      * @param array<string, mixed> $document EnvelopeDocumentRequest and optional max_total_credits
      * @return array<string, mixed> updated envelope
@@ -220,7 +223,8 @@ class EnvelopeResource extends AbstractResource
      * POST /accounts/{accountId}/envelopes/{envelopeId}/signers/{signerId}/estimate-resend-cost.
      * API key or OAuth documents:write. No body/query; sends and charges nothing.
      * Request: estimateResendCost('envelope-id', 'signer-id'). Response: ['total' => 0,
-     * 'breakdown' => [['code' => 'Email', 'name' => 'Email', 'cost' => 0]],
+     * 'breakdown' => [['code' => 'NotificationEmailResend', 'name' => 'Email Notification Resend',
+     * 'cost' => 0]],
      * 'credit_balance' => 20, 'has_sufficient_credits' => true].
      * Prices one reminder for the whole envelope; does not check resend eligibility or cooldown.
      * @param string $envelopeId existing envelope ID
@@ -242,7 +246,7 @@ class EnvelopeResource extends AbstractResource
      * 'signer_ids' => ['signer-id']]], 'send_at' => '2027-01-02T12:00:00Z'].
      * Response: ['resource' => 'scheduled_send', 'id' => 'send-id', 'type' => 'envelope',
      * 'document_ids' => ['document-id'], 'status' => 'pending', 'send_at' => '2027-01-02T12:00:00Z',
-     * 'assignment_id' => null, 'envelope_id' => null, 'failure_reason' => null,
+     * 'next_attempt_at' => null, 'assignment_id' => null, 'envelope_id' => null, 'failure_reason' => null,
      * 'created_at' => '2027-01-01T12:00:00Z', 'processed_at' => null].
      * Nothing is created, sent or charged now. send_at must be 1 hour–90 days ahead;
      * each expiration must be at least 2 hours later. No idempotency key is supported.

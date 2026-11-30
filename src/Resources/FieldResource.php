@@ -12,9 +12,10 @@ use Assinafy\SDK\Exceptions\ValidationException;
  *
  * Field definitions describe the inputs (text, CPF, e-mail, date, …) that can be
  * placed on a document when building a `collect` assignment. The `validate` and
- * `validateMultiple` endpoints remain workspace-authenticated in the published
- * OpenAPI contract. Pass `$signerAccessCode` only when the workflow also needs
- * signer context; it does not replace API-key or bearer authentication.
+ * `validateMultiple` endpoints accept workspace credentials or a signer access code.
+ * With `$signerAccessCode` the request is sent with the code alone, without the
+ * workspace credential, and the signer's rules apply (400 before the signer's step,
+ * 410 once their access closed).
  *
  * @see https://api.assinafy.com.br/v1/docs
  */
@@ -36,7 +37,7 @@ class FieldResource extends AbstractResource
      *   'type'        => 'text',            // required — a code from types()
      *   'name'        => 'Job title',       // required — the label the signer sees
      *   'regex'       => '^[A-Z].*$',       // optional extra constraint
-     *   'is_required' => true,              // optional, defaults to false
+     *   'is_required' => true,              // optional, defaults to true
      * ]
      * ```
      *
@@ -275,10 +276,13 @@ class FieldResource extends AbstractResource
      * ```
      *
      * @param mixed       $value            the input to check
-     * @param string|null $signerAccessCode optional signer context in addition to
-     *                                       workspace authentication
+     * @param string|null $signerAccessCode authenticate as the signer instead of the
+     *                                       workspace
      * @return array<string, mixed> `{ type, success, error_message }`
      * @throws ValidationException when `$fieldId` is empty or the access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when `value` is missing or the signer's
+     *     step has not started; 403 when a membership, role or OAuth scope refuses it; 404 when
+     *     the field is not in the workspace; 410 when the signer access code is closed
      */
     public function validate(
         string $fieldId,
@@ -328,10 +332,13 @@ class FieldResource extends AbstractResource
      * ```
      *
      * @param array<int, array{field_id: string, value: mixed}> $values
-     * @param string|null                                       $signerAccessCode optional signer
-     *     context in addition to workspace authentication
+     * @param string|null                                       $signerAccessCode authenticate as
+     *     the signer instead of the workspace
      * @return array<int, array<string, mixed>> one verdict per input, in request order
      * @throws ValidationException when the access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when a `value` is missing or the signer's
+     *     step has not started; 403 when a membership, role or OAuth scope refuses it; 404 when
+     *     a field is not in the workspace; 410 when the signer access code is closed
      */
     public function validateMultiple(
         #[\SensitiveParameter] array $values,

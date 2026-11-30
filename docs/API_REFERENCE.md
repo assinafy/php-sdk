@@ -4,9 +4,8 @@ This reference maps every public resource method in this SDK to the Assinafy API
 
 - <https://api.assinafy.com.br/v1/docs>
 - <https://api.assinafy.com.br/v1/docs/openapi.json>
-- <https://api.angry-pisco.stage.assinafy.com.br/v1/docs>
 
-This reference describes SDK version 2.10.0. Install published releases with
+This reference describes SDK version 3.0.0. Install published releases with
 `composer require assinafy/php-sdk` and use the documentation shipped with the selected tag.
 See [INSTALLATION.md](INSTALLATION.md) for setup.
 
@@ -41,7 +40,7 @@ The introductory documentation also says a user access token may be sent as `?ac
 - JSON requests use `Content-Type: application/json`.
 - OAuth token and revocation examples use `application/x-www-form-urlencoded` through `postRaw()`.
 - Document and logo uploads use `multipart/form-data` with a part named `file`.
-- Signature uploads use a raw `image/png` body in the published contract.
+- Signature uploads use a raw `image/png` or `image/jpeg` body.
 - Download operations return raw PDF, ZIP (`bundle`), or image bytes, not a JSON envelope.
 
 ### Request and schema notation
@@ -114,7 +113,7 @@ with `Retry-After` (seconds). The SDK never retries automatically; on `ApiExcept
 | Authenticated-user payload | `GET /users/self` may return `data: {user: AuthUser, accounts: AuthAccount[]}` instead of `data: AuthUser`. `UserResource::get()` accepts both shapes and returns `AuthUser`. Use `AccountResource::list()` for account discovery. |
 | Statistics availability | Account and user statistics return `DocumentStatsRow[]` in sandbox and production. |
 | Public send-token body | The operation requires `{ "recipient": "...", "channel": "email" }` — both mandatory, with `channel` restricted to the enum `["email"]`. The recipient must identify a signer assigned to the document. |
-| Assignment account context | `GET /assignments` requires the camelCase `accountId` query parameter in addition to the documented pagination parameters. The SDK supplies it from `Configuration`. |
+| Assignment account context | `GET /assignments` takes the camelCase `accountId` query parameter, required unless the request uses an OAuth token. The SDK supplies it from `Configuration`. |
 | Signer access-code name | The SDK sends the OpenAPI query name `signer-access-code`; generated endpoint Markdown calls it `access_code`. |
 | Signer access-code acquisition | `sendToken()` resends the existing signing link and access code to the assigned signer; it does not mint a new code. Assignment `signing_urls` contain no access-code field and must not be parsed as one. |
 | Notification preferences | GET and PUT `/users/self/notification-preferences` return the complete boolean map in both environments. |
@@ -127,7 +126,7 @@ with `Retry-After` (seconds). The SDK never retries automatically; on `ApiExcept
 | Digital-certificate signer gate | Call `confirmData()` with `has_accepted_terms: true` before `GET /sign`. The body accepts `email`, `whatsapp_phone_number` and `has_accepted_terms`; name and government ID must be set on the workspace signer before assignment creation. |
 | Template management | `TemplateResource::create()`, `get()`, `update()`, `delete()`, and `downloadPage()` use service routes absent from OpenAPI. They are marked **undocumented** below and may change independently of the specification. |
 | OAuth start/callback | `GET /auth/authenticate` and `GET /login-callback` are absent from OpenAPI. The SDK retains URL builders for legacy social authentication. Marketplace OAuth uses the authorization server described below. |
-| Signer document download | The SDK requires and sends a signer access code even though OpenAPI marks the operation public. |
+| Signer document download | The route takes the signer access code and serves only `original` (`403` otherwise); the SDK rejects other artifacts locally. The signed copy reaches signers through `signerSession()->sendCertifiedCopy()` or `signerDocuments()->downloadFromToken()`. |
 
 
 Template signer bindings may provide `role_id` plus `email` and `name` when no existing signer
@@ -141,7 +140,8 @@ $document = $client->documents()->createFromTemplate(
     ['name' => 'Agreement', 'max_total_credits' => 0],
     'unique-template-request-id',
 );
-// Returns the Document payload documented below, including its id and processing status.
+// Returns the Document payload documented below with status `uploaded` and `assignment: null`;
+// the assignment is created in the background (follow it with get() or webhooks).
 ```
 
 ## Additional resource methods
@@ -156,10 +156,12 @@ parameters, full PHP request and response examples, and binary media types:
 | `AccountResource` | `usage`, `notificationPolicy`, `updateNotificationPolicy`, `embedOrigins`, `addEmbedOrigin`, `updateEmbedOrigin`, `deleteEmbedOrigin` | [Workspace settings](WORKSPACE.md) |
 | `UserResource` | `pushPreferences`, `updatePushPreferences` | [Push preferences](WORKSPACE.md#personal-push-preferences) |
 | `WebhookResource` | `rotateEndpointSecretWithMetadata`, `testEndpoint` | [Webhook rotation and delivery](WORKSPACE.md) |
-| `SignerSessionResource`, `SignerDocumentResource` | Branding, certified-copy delivery and token downloads | [Signer delivery](SIGNER_DELIVERY.md) |
+| `SignerSessionResource`, `SignerDocumentResource` | Branding (`theme`, `logo`), certified-copy delivery (`sendCertifiedCopy`) and token downloads (`downloadFromToken`, `resendDownload`) | [Signer delivery](SIGNER_DELIVERY.md) |
 
 Assignment signer objects accept `embedded: bool` in `create()`, `estimateCost()` and
 `uploadAndRequestSignatures()`. Embedded sessions require the Embed feature and registered origins.
+An embedded signer uses Email or Whatsapp verification; the SDK rejects `embedded: true` with
+`DigitalCertificate` or `IdDocumentFaceMatchBasic` locally with `ValidationException`.
 Assignment and template options forward `max_total_credits` to impose a spending cap; estimates
 remain authoritative and do not reserve resources. Template creation's optional idempotency key is
 scoped to the template and has no expiry; reusing it returns the original document, regardless of
@@ -168,7 +170,7 @@ body changes. A still-running request returns `409 IdempotencyKeyInUse`; a delet
 
 ### Scheduled sends and signer delivery
 
-These additions require support in the selected deployment; their routes are published in the staging contract.
+These routes are part of the production contract at <https://api.assinafy.com.br/v1/docs>.
 
 | Resource | Methods | Complete request/response and preconditions |
 |---|---|---|
@@ -290,7 +292,7 @@ An application-supplied `HttpClientInterface` owns its wire behavior and must se
 | `LogRedactor::redactRequestOptions(array $options): array` | Redacts Guzzle options, raw bodies, streams, and multipart contents. |
 | `LogRedactor::summarizeRequestOptions(array $options): array` | Returns payload-free query/header/body metadata for diagnostics. |
 | `LogRedactor::redactBody(string $body): string` | Redacts a JSON body or replaces non-JSON with a byte-count placeholder. |
-| `LogRedactor::redactText(string $text): string` | Masks credentials in URLs, headers, and exception-style text. |
+| `LogRedactor::redactText(string $text): string` | Masks credentials in URLs, headers, and exception-style text, including signer access codes in `/sign/{code}` and `/verify/{code}` links. |
 
 `LogRedactor::PLACEHOLDER` is the public replacement string `[redacted]`.
 
@@ -315,6 +317,7 @@ An application-supplied `HttpClientInterface` owns its wire behavior and must se
 | `ApiException::__construct(string $message, int $statusCode, ?array $responseData = null, ?Throwable $previous = null, array $responseHeaders = [])` | Represents a non-success HTTP or application-envelope response. `getResponseData()` and inherited `getContext()['response_data']` expose the parsed error payload, which may contain sensitive values. |
 | `ApiException::getStatusCode(): int` | HTTP status. |
 | `ApiException::getResponseData(): ?array` | Parsed error payload. |
+| `ApiException::getErrorCode(): ?string` | The refusal `code` (`PlanRestricted`, `InsufficientScope`, `DocumentClosed`, `TagInUse`, `ContractChanged`, …) when the API sent one; branch on it rather than on the message. Field-level `400`s list `errors[]` entries `{field, code, message}` in `getResponseData()`. |
 | `ApiException::getResponseHeaders(): array` | Normalized response headers. |
 | `ApiException::getResponseHeaderLine(string $name): string` | Case-insensitive comma-joined header lookup. |
 | `ApiException::isRateLimited(): bool` | True for `429 Too Many Requests`. |
@@ -337,9 +340,9 @@ Workspace-authenticated operations accept either API-key or Bearer authenticatio
 |---|---|---|---|---|---|
 | `list(?string $accessToken = null)` | [`GET /v1/accounts`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts) | Workspace | No parameters; optional Bearer token lets a bootstrap client discover accounts. `null` uses configured authentication. | Envelope with `data: Account[]`; this endpoint is not declared paginated. | `200; 401, 500` |
 | `get($expand = null)` | [`GET /v1/accounts/{accountId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D) | Workspace | Configured `accountId`; optional `expand=signing_features`. See [workspace settings](WORKSPACE.md). | Unwrapped `Account`. | `200; 401, 404, 500` |
-| `create(string $name, ?string $notificationSenderType = null, ?string $accessToken = null)` | [`POST /v1/accounts`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts) | Workspace | Required JSON `name`; optional `notification_sender_type: "User" \| "Account"`; optional Bearer token. `null` uses configured authentication. | Unwrapped `Account`. | `200; 400, 401, 500` |
+| `create(string $name, ?string $notificationSenderType = null, ?string $accessToken = null)` | [`POST /v1/accounts`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts) | Workspace | Required JSON `name`; optional `notification_sender_type: "User" \| "Account"`; optional Bearer token. `null` uses configured authentication. | Unwrapped `Account`. | `200; 400, 401, 403 FreeWorkspaceLimit, 500` |
 | `update($name, $notificationSenderType)` | [`PUT /v1/accounts/{accountId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D) | Workspace | Required JSON object containing either optional `name` and/or `notification_sender_type`. The SDK refuses an empty update. | Unwrapped `Account`. | `200; 400, 401, 500` |
-| `delete($force)` | [`DELETE /v1/accounts/{accountId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D) | Workspace | Optional JSON body `{force: boolean}`. This is a body field, not a query parameter. | Envelope with `data: []`. A 400 restriction response may include `restrictions[]` with `code`, `message`, and `account_ids[]`. | `200; 400, 401, 404, 500` |
+| `delete($force)` | [`DELETE /v1/accounts/{accountId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D) | Workspace | Optional JSON body `{force: boolean}`. This is a body field, not a query parameter. | Envelope with `data: []`. A 400 restriction response may include `restrictions[]` with `code`, `message`, and `account_ids[]`. | `200; 400, 401, 403, 404, 500` |
 | `theme()` | [`GET /v1/accounts/{accountId}/theme`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftheme) | Workspace | Configured account path only. | Unwrapped `AccountTheme`. | `200; 401, 500` |
 | `downloadLogo()` | [`GET /v1/accounts/{accountId}/logo`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Flogo) | Workspace | No body. | Raw image bytes (`image/*`). | `200; 401, 404, 500` |
 | `uploadLogo($filePath)` | [`POST /v1/accounts/{accountId}/logo`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Flogo) | Workspace | Required multipart `file` binary part. | Success envelope fields (`status`, `message`). | `200; 400, 401, 500` |
@@ -386,15 +389,17 @@ same matrix locally, before the request is sent.
 Exactly one notification method is allowed per signer. An explicit
 `notification_methods: []` is preserved rather than replaced.
 
-No verification method is priced on its own — the **notification** it is paired with is what is
-billed, which is why WhatsApp verification costs what WhatsApp notification costs. The one
-addition is the certificate signature itself.
+Email and WhatsApp verification are not priced on their own — the **notification** they are
+paired with is what is billed, which is why WhatsApp verification costs what WhatsApp
+notification costs. The exceptions are `DigitalCertificate` and `IdDocumentFaceMatchBasic`, which
+add their own per-signer charge on top of the notification.
 
 | Per signer | Credits |
 |---|---|
 | Email verification and notification | 0 |
 | WhatsApp verification and notification | Plan-dependent; use the estimate breakdown |
 | DigitalCertificate signature | Current `unit_cost` from the `SignatureDigitalCertificate` estimate breakdown, charged per signature on top of notification |
+| IdDocumentFaceMatchBasic verification | Plan-dependent; the `VerificationIdDocumentFaceMatchBasic` estimate breakdown line, on top of notification |
 
 Notification cost is charged per signer, on top of the document cost: two signers notified by
 email cost 0 credits; paid-channel prices depend on the workspace plan. Use `estimateCost()` for the exact
@@ -424,6 +429,7 @@ signers*[]
   verification_method   "Email" | "Whatsapp" | "DigitalCertificate" | "IdDocumentFaceMatchBasic"
   notification_methods  empty array or one of "Email" | "Whatsapp"
   step                  positive sequential-signing step
+  embedded              boolean, default false; Email or Whatsapp verification; Embed feature
 entries[]               required in practice for collect
   page_id
   fields[]
@@ -440,6 +446,7 @@ entries[]               required in practice for collect
 message                 invitation text
 expires_at              ISO-8601 date or date-time; missing offset means UTC; date alone means 23:59 UTC
 copy_receivers[]        signer IDs
+max_total_credits       number >= 0; 409 CreditCeilingExceeded when the request costs more
 ```
 
 `DisplaySettings` uses the document page's 150-DPI image coordinate system, measured from the
@@ -463,10 +470,10 @@ branch on `getErrors()['code'] === AssignmentResource::ERROR_DIGITAL_CERTIFICATE
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `create($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments) | Workspace | Required JSON in [Assignment creation body](#assignment-creation-body). String signer IDs are normalized to `{id}`. SDK validates the ordinary max-one/coupling rules and requires a DigitalCertificate signer to use `virtual` and be alone in its step. | Unwrapped `Assignment`. | `200; 400, 401, 500` |
-| `list($page, $perPage, $filters)` | [`GET /v1/assignments`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fassignments) | Workspace | Published: `page`, `per-page`. Runtime-required: `accountId`. | Envelope with `data: Assignment[]` and normalized `pagination`. | `200; 401, 500` |
-| `estimateCost($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2Festimate-cost) | Workspace | Published JSON properties are optional `method: virtual\|collect`, `signers: [{verification_method?, notification_methods?}]`, and `entries: object[]`; signer IDs are not part of estimate entries. The SDK requires at least one signer in both modes, plus entries for collect, and rejects DigitalCertificate unless the method is `virtual`. | Unwrapped `CostEstimate`. | `200; 400, 401, 500` |
-| `resend($documentId, $assignmentId, $signerId)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fresend) | Workspace | Path parameters only. | Unwrapped `{is_sent, document_id, signer_id}`. | `200; 401, 500` |
+| `create($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments) | Workspace | Required JSON in [Assignment creation body](#assignment-creation-body). String signer IDs are normalized to `{id}`. SDK validates the ordinary max-one/coupling rules, requires a DigitalCertificate signer to use `virtual` and be alone in its step, and rejects `embedded: true` with DigitalCertificate or IdDocumentFaceMatchBasic. | Unwrapped `Assignment`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 409 CreditCeilingExceeded, 500` |
+| `list($page, $perPage, $filters)` | [`GET /v1/assignments`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fassignments) | Workspace | Query `accountId` (required unless the request uses an OAuth token; supplied from `Configuration`), `page`, `per-page`, and `sort` through `$filters`: `created_at` (default, oldest first), `expires_at` or `id`, with a `-` prefix for descending. | Envelope with `data: Assignment[]` and normalized `pagination`. | `200; 400, 401, 403, 404, 500` |
+| `estimateCost($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2Festimate-cost) | Workspace | Published JSON properties are optional `method: virtual\|collect`, `signers: [{verification_method?, notification_methods?, sign_as?}]`, and `entries: object[]`; signer IDs are not part of estimate entries, and `sign_as` does not change the price. The SDK requires at least one signer in both modes, plus entries for collect, rejects DigitalCertificate unless the method is `virtual` and the signer is alone in its step, and rejects `embedded: true` with DigitalCertificate or IdDocumentFaceMatchBasic. | Unwrapped `CostEstimate`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 500` |
+| `resend($documentId, $assignmentId, $signerId)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fresend) | Workspace | Path parameters only. | Unwrapped `{is_sent, document_id, signer_id}`. | `200; 400 not pending, past its deadline, already signed, earlier step, or reminded within 2 minutes or 10 times in 24 hours, 401, 403, 404, 500` |
 | `estimateResendCost($documentId, $assignmentId, $signerId)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Festimate-resend-cost) | Workspace | Path parameters only. | Unwrapped `ResendCostEstimate`. | `200; 401, 500` |
 | `resetExpiration($documentId, $assignmentId, $expiresAt)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Freset-expiration) | Workspace | Required JSON body with the `expires_at` key: an ISO-8601 date or date-time at least one hour in the future, or `null` to remove the expiration. A missing offset means UTC; a date alone means 23:59 UTC. Not allowed once the document is closed. | Unwrapped `Assignment`; `expires_at` is `null` after clearing. | `200; 400, 401, 404, 500` |
 | `whatsappNotifications($documentId, $assignmentId)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fwhatsapp-notifications) | Workspace | Path parameters only. | Unwrapped `WhatsappNotification[]`. Sandbox messages are simulated and may expose test signing codes in button URLs. | `200; 401, 500` |
@@ -475,9 +482,9 @@ branch on `getErrors()['code'] === AssignmentResource::ERROR_DIGITAL_CERTIFICATE
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `identityVerification($documentId, $assignmentId, $signerId)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification) | Workspace | Three path IDs; no body. Verification must exist. | Unwrapped `SignerIdentityReview`. | 200; 401, 404, 500 |
-| `identityVerificationImage($documentId, $assignmentId, $signerId, $name)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification%2Fimages%2F%7Bname%7D) | Workspace | Path IDs and image name from the open review: `document_front`, `document_back`, `document_pdf`, `face`. | Raw JPEG/PNG/PDF bytes; provider evidence is unavailable after a decision. | 200; 401, 404, 500 |
-| `reviewIdentityVerification($documentId, $assignmentId, $signerId, $decision, $note = null)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification%2Freview) | Workspace | JSON `{decision: "Approved"\|"Rejected", note?: string?}`; note max 2000 characters. Requires InReview and pending_signature/pending_identity_review. | Unwrapped `SignerIdentityReview`; rejection cancels the document and notifies all signers/copy receivers. | 200; 400, 401, 404, 500 |
+| `identityVerification($documentId, $assignmentId, $signerId)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification) | Workspace | Three path IDs; no body. Verification must exist. | Unwrapped `SignerIdentityReview`. | 200; 401, 403, 404, 500 |
+| `identityVerificationImage($documentId, $assignmentId, $signerId, $name)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification%2Fimages%2F%7Bname%7D) | Workspace | Path IDs and image name from the open review: `document_front`, `document_back`, `document_pdf`, `face`. | Raw JPEG/PNG/PDF bytes; provider evidence is unavailable after a decision. Not available to third-party OAuth applications, whatever their scopes. | 200; 401, 403, 404, 500 |
+| `reviewIdentityVerification($documentId, $assignmentId, $signerId, $decision, $note = null)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fidentity-verification%2Freview) | Workspace | JSON `{decision: "Approved"\|"Rejected", note?: string?}`; note max 2000 characters. Requires InReview and pending_signature/pending_identity_review. | Unwrapped `SignerIdentityReview`; rejection cancels the document and notifies all signers/copy receivers. Not available to third-party OAuth applications, whatever their scopes. | 200; 400, 401, 403, 404, 500 |
 
 ## Authentication (`AuthResource`)
 
@@ -485,18 +492,17 @@ Use `AssinafyClient::forAuth()` for public bootstrap operations and pass the log
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `login($email, $password)` | [`POST /v1/login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Flogin) | Public | Required JSON `{email, password}`. | Unwrapped `AuthSession`, or a two-factor challenge carrying `mfa_token` for `verifyMfa()`. | `200; 400, 500` |
+| `login($email, $password)` | [`POST /v1/login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Flogin) | Public | Required JSON `{email, password}`. | Unwrapped `AuthSession`, or for a user with two-factor authentication the challenge `{mfa_required: true, mfa_token, methods: ["Totp"]}`; pass `mfa_token` to `verifyMfa()`. | `200; 400, 401 wrong credentials, 403 UserInactive, 500` |
 | `verifyMfa($mfaToken, $code)` | [`POST /v1/authentication/mfa/verify`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauthentication%2Fmfa%2Fverify) | Public | Required JSON `{mfa_token, code}`; `code` is a 6-digit authenticator code or a recovery code. The challenge is single-use and expires five minutes after login. | Unwrapped `AuthSession`. | `200; 400, 401, 500` |
-| `socialLogin($provider, $token, $hasAcceptedTerms)` | [`POST /v1/authentication/social-login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauthentication%2Fsocial-login) | Public | Required JSON `{provider: "google", token, has_accepted_terms}`. | Unwrapped `AuthSession`. | `200; 400, 500` |
+| `socialLogin($provider, $token, $hasAcceptedTerms)` | [`POST /v1/authentication/social-login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauthentication%2Fsocial-login) | Public | Required JSON `{provider: "google", token, has_accepted_terms}`. | Unwrapped `AuthSession`, or the same two-factor challenge as `login()`. | `200; 400, 500` |
 | `linkSocialLogin($provider, $token, $accessToken)` | [`POST /v1/auth/link-social-login`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fauth%2Flink-social-login) | Workspace | Required JSON `{provider: "google", token}`; optional Bearer token, otherwise configured API key. | Success envelope fields. | `200; 400, 401, 500` |
 | `socialLoginUrl($provider)` | Runtime-only `GET /v1/auth/authenticate` | Public | Builds `?authclient={provider}`; it does not request the redirect. Route is outside OpenAPI. | Absolute URL string only. Compatibility URL builder; distinct from marketplace OAuth. | Outside OpenAPI. |
 | `socialLoginCallbackUrl()` | Runtime-only `GET /v1/login-callback` | Public | Builds rather than requests the callback URL. Route is outside OpenAPI. | Absolute URL string only. | Outside OpenAPI; returns a URL without making a request. |
-| `generateApiKey(?string $accessToken, string $password)` | [`POST /v1/users/api-keys`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fusers%2Fapi-keys) | Workspace | Required JSON `{password}`. A non-null token overrides configured auth; `null` uses it. The nullable token has no default because it precedes required `$password`. | Unwrapped `ApiKey`. The full key is shown only when generated. | `200; 401, 500` |
-| `getApiKey(?string $accessToken = null)` | [`GET /v1/users/api-keys`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fapi-keys) | Workspace | No body. A non-null token overrides configured auth; `null` uses it. | Unwrapped `ApiKey`; `api_key` may be null and is otherwise masked. | `200; 401, 500` |
-| `deleteApiKey(?string $accessToken = null)` | [`DELETE /v1/users/api-keys`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Fusers%2Fapi-keys) | Workspace | No body. A non-null token overrides configured auth; `null` uses it. | Envelope with `data: []`. | `200; 401, 500` |
-| `changePassword(?string $accessToken, string $email, string $password, string $newPassword)` | [`PUT /v1/authentication/change-password`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Fchange-password) | Workspace | Required JSON `{email, password, new_password}`. A non-null token overrides configured auth; `null` uses it. | Unwrapped `{email}`. | `200; 400, 401, 500` |
-| `requestPasswordReset($email)` | [`PUT /v1/authentication/request-password-reset`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Frequest-password-reset) | Public | Required JSON `{email}`. | Unwrapped `{email}`. | `200; 500` |
+| `changePassword(?string $accessToken, string $email, string $password, string $newPassword)` | [`PUT /v1/authentication/change-password`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Fchange-password) | Workspace | Required JSON `{email, password, new_password}`. A non-null token overrides configured auth; `null` uses it. | Unwrapped `{email}`. | `200; 400, 401, 403 email not the caller's, 500` |
+| `requestPasswordReset($email)` | [`PUT /v1/authentication/request-password-reset`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Frequest-password-reset) | Public | Required JSON `{email}`. | Unwrapped `{email}`. | `200; 400, 500` |
 | `resetPassword($email, $token, $newPassword)` | [`PUT /v1/authentication/reset-password`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fauthentication%2Freset-password) | Public | Required body; schema requires `email` and `new_password`, while `token` is documented but not marked required. The SDK requires all three. | Unwrapped `{email}`. | `200; 400, 500` |
+
+API keys are created, read and revoked in the Assinafy app; the SDK has no API-key management methods.
 
 The two browser-facing GET routes are compatibility URL builders. They do not perform OAuth
 consent or exchange tokens. Use the marketplace integration described below for customer connections.
@@ -517,19 +523,21 @@ text. Userinfo is the exception — it authenticates like any other API route, s
 arrive in the ordinary envelope.
 
 OAuth is deployed to production and sandbox. The sandbox issuer is
-`https://auth-sandbox.assinafy.com.br`; discover metadata from the selected API origin and use
-its issuer for authorization. Token exchange, refresh and revocation still need a registered app.
+`https://auth-sandbox.assinafy.com.br` (`OAuthResource::SANDBOX_ISSUER`); `startAuthorization()`
+and `authorizationServerMetadata()` default to it on a client whose base URL is
+`Configuration::SANDBOX_BASE_URL`, and to `DEFAULT_ISSUER` otherwise. For any other deployment,
+discover metadata from the selected API origin and pass its issuer. Token exchange, refresh and revocation still need a registered app.
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `startAuthorization(string $redirectUri, array $scopes, array $options = [])` | Browser navigation to `GET {issuer}/oauth/authorize` | None | Builds rather than requests the URL; no HTTP call. Mints a fresh 43-character `code_verifier` and `state` per call, adds `nonce` only when `openid` is requested, and sends `response_type=code`, `code_challenge_method=S256` and `resource`. `$options` overrides `state`, `code_verifier`, `nonce`, `issuer`, `authorization_endpoint`, `resource`. | `{authorization_url, state, code_verifier, code_challenge, redirect_uri, issuer, resource, nonce?}` — the transaction to persist in the user's session. | Local only. Throws `ValidationException` on a non-HTTPS or fragment-bearing redirect URI, an empty scope list, a scope containing a space, or a verifier outside the 43–128 unreserved-character grammar. |
+| `startAuthorization(string $redirectUri, array $scopes, array $options = [])` | Browser navigation to `GET {issuer}/oauth/authorize` | None | Builds rather than requests the URL; no HTTP call. Mints a fresh 43-character `code_verifier` and `state` per call, adds `nonce` only when `openid` is requested, and sends `response_type=code`, `code_challenge_method=S256` and `resource`. `$options` overrides `state`, `code_verifier`, `nonce`, `issuer` (default: the environment's issuer), `authorization_endpoint`, `resource` (default: the API origin). | `{authorization_url, state, code_verifier, code_challenge, redirect_uri, issuer, resource, nonce?}` — the transaction to persist in the user's session. | Local only. Throws `ValidationException` on a non-HTTPS or fragment-bearing redirect URI, an empty scope list, a scope outside the RFC 6749 `scope-token` grammar (for example one containing a space, `"`, `\`, a control or a non-ASCII character), or a verifier outside the 43–128 unreserved-character grammar. |
 | `handleCallback(array $query, array $transaction)` | Your redirect URI | None | Verification only; no HTTP call. Compares `state` with `hash_equals` and requires `iss` to equal the transaction's issuer, both before the code is used. | The single-use authorization code string, valid for 60 seconds. | Local only. `ValidationException` on a missing/mismatched `state`, an absent or foreign `iss`, or no code. `ApiException` 400 carrying `access_denied`, `invalid_scope`, `invalid_request`, `unsupported_response_type` or `invalid_target`. |
-| `exchangeCode(string $code, array $transaction)` | [`POST /v1/oauth/token`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Foauth%2Ftoken) | Client credentials | Form-encoded `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, `resource`, `client_id`, and `client_secret` for confidential clients. `redirect_uri`, `code_verifier` and `resource` are read from the stored transaction so they match the authorization request byte for byte. | Flat `{access_token, token_type, expires_in, scope, refresh_token?, id_token?}`. `refresh_token` requires approved `offline_access`; `id_token` requires `openid`. `scope` reports what was actually granted and never lists `offline_access`. | `200; 400 invalid_grant/invalid_target/unsupported_grant_type, 401 invalid_client` |
-| `refresh(string $refreshToken)` | [`POST /v1/oauth/token`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Foauth%2Ftoken) | Client credentials | Form-encoded `grant_type=refresh_token`, `refresh_token`, `client_id`, optional `client_secret`. | Same flat shape, with a **new** `refresh_token` that retires the one just used. | `200; 400 invalid_grant, 401 invalid_client` |
-| `revoke(string $token, ?string $tokenTypeHint = null)` | [`POST /v1/oauth/revoke`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Foauth%2Frevoke) | Client credentials | Form-encoded `token`, `client_id`, optional `client_secret` and `token_type_hint: access_token\|refresh_token`. | `[]`. Every token outcome — revoked, already revoked, unknown, malformed — answers 200, so success is not evidence the token existed. | `200; 401 invalid_client, 500` |
+| `exchangeCode(string $code, array $transaction)` | [`POST /v1/oauth/token`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Foauth%2Ftoken) | Client credentials | Form-encoded `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, `resource`, `client_id`, and `client_secret` for confidential clients. `redirect_uri`, `code_verifier` and `resource` are read from the stored transaction so they match the authorization request byte for byte. | Flat `{access_token, token_type, expires_in, scope, refresh_token?, id_token?}`. `refresh_token` requires approved `offline_access`; `id_token` requires `openid`. `scope` reports what was actually granted and never lists `offline_access`. | `200; 400 invalid_grant/invalid_target/unsupported_grant_type, 401 invalid_client, 429, 500` |
+| `refresh(string $refreshToken)` | [`POST /v1/oauth/token`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Foauth%2Ftoken) | Client credentials | Form-encoded `grant_type=refresh_token`, `refresh_token`, `client_id`, optional `client_secret`. | Same flat shape, with a **new** `refresh_token` that retires the one just used. | `200; 400 invalid_grant, 401 invalid_client, 429, 500` |
+| `revoke(string $token, ?string $tokenTypeHint = null)` | [`POST /v1/oauth/revoke`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Foauth%2Frevoke) | Client credentials | Form-encoded `token`, `client_id`, optional `client_secret` and `token_type_hint: access_token\|refresh_token`. | `[]`; the API's `{status, message, data: []}` envelope (or an empty body) is unwrapped. Every token outcome — revoked, already revoked, unknown, malformed — answers 200, so success is not evidence the token existed. | `200; 401 invalid_client, 500` |
 | `userinfo(string $accessToken)` | [`GET /v1/oauth/userinfo`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Foauth%2Fuserinfo) | OAuth Bearer | No body or query. The SDK sends the token in `Authorization: Bearer` per the OIDC contract; the published OpenAPI also lists `apiKeyAuth` for this operation. | Flat `{sub, name?, email?, email_verified?}`. `name` requires `profile`, `email` requires `email`. | `200; 401, 403, 500` (ordinary envelope) |
 | `protectedResourceMetadata()` | [`GET /.well-known/oauth-protected-resource`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2F.well-known%2Foauth-protected-resource) | None | No parameters. Fetched with a separate credential-free client at the configured API origin, since the document sits above the `/v1` prefix. | Flat `{resource, authorization_servers, scopes_supported, bearer_methods_supported}`. `scopes_supported` omits `offline_access` by design. | `200; 500`. Deployed in production and sandbox; `authorization_servers` names the environment's issuer. |
-| `authorizationServerMetadata(?string $issuer = null)` | RFC 8414 `GET {issuer}/.well-known/oauth-authorization-server` | None | No parameters; defaults to `OAuthResource::DEFAULT_ISSUER`. Served only by the authorization server, never by this API, so it uses a separate credential-free client for that origin. | Flat `{issuer, authorization_endpoint, token_endpoint, revocation_endpoint, userinfo_endpoint, jwks_uri, scopes_supported, response_types_supported, grant_types_supported, code_challenge_methods_supported, token_endpoint_auth_methods_supported, authorization_response_iss_parameter_supported, client_id_metadata_document_supported}`. | `200`. Outside this API's OpenAPI document. |
+| `authorizationServerMetadata(?string $issuer = null)` | RFC 8414 `GET {issuer}/.well-known/oauth-authorization-server` | None | No parameters; the issuer defaults to `OAuthResource::SANDBOX_ISSUER` on a sandbox client and `DEFAULT_ISSUER` otherwise. Served only by the authorization server, never by this API, so it uses a separate credential-free client for that origin. | Flat `{issuer, authorization_endpoint, token_endpoint, revocation_endpoint, userinfo_endpoint, jwks_uri, scopes_supported, response_types_supported, grant_types_supported, code_challenge_methods_supported, token_endpoint_auth_methods_supported, authorization_response_iss_parameter_supported, client_id_metadata_document_supported}`. | `200`. Outside this API's OpenAPI document. |
 
 | Static helper | Purpose / return |
 |---|---|
@@ -538,12 +546,13 @@ its issuer for authorization. Token exchange, refresh and revocation still need 
 | `createState(): string` | The random per-attempt `state` that protects the callback against CSRF. |
 | `__debugInfo(): array` | Returns `{client_id, client_type}` only, where `client_type` is `confidential` or `public`. The client secret never appears in a diagnostic dump. |
 
-Constants: `DEFAULT_ISSUER`, `AUTHORIZATION_SERVER_METADATA_PATH`,
+Constants: `DEFAULT_ISSUER`, `SANDBOX_ISSUER`, `AUTHORIZATION_SERVER_METADATA_PATH`,
 `PROTECTED_RESOURCE_METADATA_PATH`, `CODE_CHALLENGE_METHOD`, `GRANT_AUTHORIZATION_CODE`,
 `GRANT_REFRESH_TOKEN`, `TOKEN_TYPE_HINT_ACCESS`, `TOKEN_TYPE_HINT_REFRESH`, the ten
 `SCOPE_*` values and the `SCOPES` list. `SCOPES` is supplied for autocompletion;
 `startAuthorization()` does not reject an unlisted scope, because the authorization server may
-publish new ones — it only rejects a scope that is empty or contains a space, since `scope` is a
+publish new ones — it only rejects a scope outside the RFC 6749 `scope-token` grammar (empty, or
+containing a space, `"`, `\`, a control or a non-ASCII character), since `scope` is a
 space-delimited list on the wire.
 
 A token belongs to the one workspace the user selected. After the exchange, call
@@ -564,14 +573,14 @@ rather than retry.
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `get(?string $accessToken = null)` | [`GET /v1/users/self`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself) | Workspace | No parameters; optional Bearer override, otherwise configured API-key or global-Bearer authentication. | Unwrapped `AuthUser`. OpenAPI sends it directly in `data`; sandbox nests it at `data.user` beside `data.accounts`. The SDK normalizes both. | `200; 401, 500` |
-| `stats(string $granularity = "monthly", ?string $month = null, ?string $accessToken = null)` | [`GET /v1/users/self/stats`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fstats) | Workspace | Optional `granularity: monthly\|daily`; SDK requires valid `month: YYYY-MM` for daily; optional Bearer override. | Unwrapped `DocumentStatsRow[]`, summed across the user's accounts. | `200; 400, 401, 500`. |
-| `notificationPreferences(?string $accessToken = null)` | [`GET /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | No parameters; optional Bearer override. | Full unwrapped 13-key `NotificationPreferences` boolean map. | `200; 401, 500`. |
-| `updateNotificationPreferences(array $preferences, ?string $accessToken = null)` | [`PUT /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | Non-empty partial JSON map containing any documented key with a boolean value; omitted keys remain unchanged. | Full unwrapped 13-key map. | `200; 400, 401, 500`. |
+| `get(?string $accessToken = null)` | [`GET /v1/users/self`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself) | Workspace | No parameters; optional Bearer override, otherwise configured API-key or global-Bearer authentication. | Unwrapped `AuthUser`. The response may carry it directly in `data` or at `data.user` beside `data.accounts`; the SDK normalizes both. Not available to OAuth access tokens. | `200; 401, 403 OAuth token, 500` |
+| `stats(string $granularity = "monthly", ?string $month = null, ?string $accessToken = null)` | [`GET /v1/users/self/stats`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fstats) | Workspace | Optional `granularity: monthly\|daily`; SDK requires valid `month: YYYY-MM` for daily; optional Bearer override. | Unwrapped `DocumentStatsRow[]`, summed across the user's accounts. Not available to OAuth access tokens; use `accounts()->stats()`. | `200; 400, 401, 403 OAuth token, 500`. |
+| `notificationPreferences(?string $accessToken = null)` | [`GET /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | No parameters; optional Bearer override. | Full unwrapped 13-key `NotificationPreferences` boolean map. Not available to third-party OAuth applications. | `200; 401, 403 OAuth application, 500`. |
+| `updateNotificationPreferences(array $preferences, ?string $accessToken = null)` | [`PUT /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | Non-empty partial JSON map containing any documented key with a boolean value; omitted keys remain unchanged. | Full unwrapped 13-key map. Not available to third-party OAuth applications. | `200; 400, 401, 403 OAuth application, 500`. |
 
 | `mfaMethods(?string $accessToken = null)` | [`GET /v1/users/self/mfa`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fmfa) | Workspace | No parameters; optional Bearer override. | Unwrapped `{methods: MfaMethod[], recovery_codes_remaining: integer}`. | `200; 401, 500` |
 | `startTotpEnrollment(?string $label = null, ?string $accessToken = null)` | [`POST /v1/users/self/mfa/totp`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Ftotp) | Workspace | Optional JSON `{label}`. | Unwrapped `{id, secret, provisioning_uri}`; the secret is returned only here. | `200; 401, 500` |
-| `confirmTotpEnrollment($methodId, $code, ?$password = null, ?$reauthCode = null, ?$accessToken = null)` | [`PUT /v1/users/self/mfa/totp/confirm`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Ftotp%2Fconfirm) | Workspace | Required JSON `{id, code}`; replacing a confirmed authenticator also needs `password` or `reauth_code`. | Unwrapped `{recovery_codes: string[]}`, shown only once. | `200; 400, 401, 500` |
+| `confirmTotpEnrollment($methodId, $code, ?$password = null, ?$reauthCode = null, ?$accessToken = null)` | [`PUT /v1/users/self/mfa/totp/confirm`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Ftotp%2Fconfirm) | Workspace | Required JSON `{id, code}`; replacing a confirmed authenticator also needs `password` or `reauth_code`. | Unwrapped `{recovery_codes: string[]}`, shown only once. | `200; 400, 401, 404, 500` |
 | `regenerateRecoveryCodes(?$password = null, ?$code = null, ?$accessToken = null)` | [`POST /v1/users/self/mfa/recovery-codes`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fusers%2Fself%2Fmfa%2Frecovery-codes) | Workspace | JSON `{password}` or `{code}`; the SDK requires one. A recovery code used here is consumed. | Unwrapped `{recovery_codes: string[]}` (ten codes); the previous set stops working. | `200; 400, 401, 500` |
 | `removeMfaMethod($methodId, ?$password = null, ?$code = null, ?$accessToken = null)` | [`DELETE /v1/users/self/mfa/{customId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Fusers%2Fself%2Fmfa%2F%7BcustomId%7D) | Workspace | JSON `{password}` or `{code}`; the SDK requires one. | Unwrapped `{is_mfa_enabled: boolean}`. Removing the last method also discards the recovery codes. | `200; 400, 401, 404, 500` |
 
@@ -606,47 +615,55 @@ value changed.
 
 ## Documents (`DocumentResource`)
 
-Document uploads accept PDF files up to 25 MB and 2,000 pages. Before upload, the SDK requires an
-existing readable regular `.pdf` file no larger than 25 MB, verifies a `%PDF-x.y` header in its
-first 1 KiB, and checks for a `%%EOF` marker in its final 1 KiB so a renamed or obviously truncated
-file fails locally. The API still performs authoritative PDF parsing and enforces the page limit.
+Document uploads accept PDF, DOC, DOCX or ODT files up to 25 MB and 2,000 pages; the API converts
+Word and OpenDocument files to PDF. Before upload, the SDK requires an existing readable regular
+`.pdf`, `.doc`, `.docx` or `.odt` file that is not empty ("File is empty") and no larger than
+25 MB. For a `.pdf` it also verifies a `%PDF-x.y` header in the first 1 KiB and a `%%EOF` marker in
+the final 1 KiB, so a renamed or obviously truncated PDF fails locally. The API still performs
+authoritative parsing and enforces the page limit.
+
+The published contract also lets a signer access code read a document, its `original` download,
+thumbnail and page renders (answering `400` before the signer's step and `410` once the code
+closes). The `DocumentResource` methods below use the workspace credential.
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `upload($filePath)` | [`POST /v1/accounts/{accountId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments) | Workspace | Required multipart `file` PDF. | Unwrapped `Document`. | `200; 400, 401, 500` |
-| `get($documentId, $expand = null)` | [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Path ID and optional `expand=envelope_id,envelope`. | Unwrapped `Document`. | `200; 401, 404, 500` |
-| `list($page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments) | Workspace | Query: `status`, `method: virtual\|collect`, `search`, `tags` (comma-separated tag IDs; documents must carry ALL listed tags), `sort`, `page`, `per-page`. | Envelope with `data: Document[]` and normalized `pagination`. | `200; 401, 500` |
-| `search($term, $page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2Fsearch) | Workspace | Query: `search`, `status`, `page`, `per-page`. | Envelope with normalized `pagination`; entries are the compact document shape without `assignment` and `pages`. | `200; 401, 500` |
+| `upload($filePath)` | [`POST /v1/accounts/{accountId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments) | Workspace | Required multipart `file`: PDF, DOC, DOCX or ODT. | Unwrapped `Document`. | `200; 400, 401, 500` |
+| `get($documentId, $expand = null)` | [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Path ID and optional `expand=envelope_id,envelope`. | Unwrapped `Document`. | `200; 401, 403, 404, 500` |
+| `list($page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments) | Workspace | Query: `status`, `envelope_id` (only that envelope's members), `method: virtual\|collect`, `search` (partial match on the document name, signer `full_name` or signer `email`), `tags` (comma-separated tag IDs; documents must carry ALL listed tags), `sort` (`name` or `updated_at`, `-` prefix for descending; default `-updated_at`), `page`, `per-page`. | Envelope with `data: Document[]` and normalized `pagination`. | `200; 400 envelope_id not text, 401, 403, 404, 500` |
+| `search($term, $page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2Fsearch) | Workspace | Query: `search` (matches the document name, signer `full_name` or signer `email`), `status`, `envelope_id`, `sort` (as in `list`), `page`, `per-page`. | Envelope with normalized `pagination`; entries are the compact document shape without `assignment` and `pages`. | `200; 400 envelope_id not text, 401, 403, 404, 500` |
 | `rename($documentId, $name)` | [`PATCH /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=patch&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Required JSON `{name}`. Only valid before signing starts. | Unwrapped `Document`. | `200; 400, 401, 404, 500` |
-| `delete($documentId)` | [`DELETE /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Path ID only. | Envelope with `data: []`. | `200; 401, 404, 500` |
-| `download($documentId, $artifact)` | [`GET /v1/documents/{documentId}/download/{artifactName}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fdownload%2F%7BartifactName%7D) | Workspace | `artifactName`: `original`, `certificated`, `certificate-page`, `pades`, or `bundle`. `pades` preserves ICP-Brasil cryptographic signatures; `certificated` flattens them. `pades` exists only for a document with digital-certificate signers; `bundle` is a ZIP and includes it when present. | Raw binary bytes (published content entry is `application/pdf`). | `200; 401, 404, 500` |
-| `downloadThumbnail($documentId, $artifact = null)` | [`GET /v1/documents/{documentId}/thumbnail`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fthumbnail) | Workspace | Path ID; optional query `artifact=certificated` for a signed render. | Raw image bytes. | `200; 401, 404, 500` |
-| `downloadPage($documentId, $pageId, $artifact = null)` | [`GET /v1/documents/{documentId}/pages/{pageId}/download`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fpages%2F%7BpageId%7D%2Fdownload) | Workspace | Document/page path IDs; optional query `artifact=certificated`. | Raw image bytes. | `200; 401, 404, 500` |
-| `activities($documentId, $page = 1, $perPage = 20, $sort = '-id')` | [`GET /v1/documents/{documentId}/activities`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Factivities) | Workspace | Query `page`, `per-page`, `sort` (`id` or `-id`). | One page of unwrapped `DocumentActivity[]`. | `200; 401, 500` |
-| `activitiesPage($documentId, $page = 1, $perPage = 20, $sort = '-id')` | [`GET /v1/documents/{documentId}/activities`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Factivities) | Workspace | Query `page`, `per-page`, `sort` (`id` or `-id`). | Envelope containing `data: DocumentActivity[]` and header-derived `pagination`. | `200; 401, 500` |
+| `delete($documentId)` | [`DELETE /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Path ID only. A `pending_signature` or `pending_identity_review` document is cancelled first, as `cancel()` does, and its signers and owner are told. | Envelope with `data: []`. | `200; 400 certificated or still processing, 401, 403, 404, 409 EnvelopeOpen, 500` |
+| `cancel($documentId)` | [`PUT /v1/documents/{documentId}/cancel`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fcancel) | Workspace (`documents:write`) | Path ID only. Allowed from `pending_signature` or `pending_identity_review`; the document moves to `rejected_by_user` and is kept with its files and history. A document of an open envelope is cancelled through the envelope. | Unwrapped `Document`. | `200; 400, 401, 403, 404, 409 EnvelopeOpen/DocumentClosed, 500` |
+| `download($documentId, $artifact)` | [`GET /v1/documents/{documentId}/download/{artifactName}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fdownload%2F%7BartifactName%7D) | Workspace | `artifactName`: `original`, `certificated`, `certificate-page`, `pades`, or `bundle`. `pades` preserves ICP-Brasil cryptographic signatures; `certificated` flattens them. `pades` exists only for a document with digital-certificate signers; `bundle` is a ZIP and includes it when present. | Raw binary bytes (published content entry is `application/pdf`). | `200; 401, 403, 404, 500` |
+| `downloadThumbnail($documentId, $artifact = null)` | [`GET /v1/documents/{documentId}/thumbnail`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fthumbnail) | Workspace | Path ID; optional query `artifact=certificated` for a signed render. | Raw image bytes. | `200; 304, 401, 403, 404, 500, 503` |
+| `downloadPage($documentId, $pageId, $artifact = null)` | [`GET /v1/documents/{documentId}/pages/{pageId}/download`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fpages%2F%7BpageId%7D%2Fdownload) | Workspace | Document/page path IDs; optional query `artifact=certificated`. | Raw image bytes. | `200; 304, 401, 403, 404, 500, 503` |
+| `activities($documentId, $page = 1, $perPage = 20, $sort = '-id')` | [`GET /v1/documents/{documentId}/activities`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Factivities) | Workspace | Query `page`, `per-page`, `sort` (`id` or `-id`). | One page of unwrapped `DocumentActivity[]`. | `200; 401, 403, 404, 500` |
+| `activitiesPage($documentId, $page = 1, $perPage = 20, $sort = '-id')` | [`GET /v1/documents/{documentId}/activities`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Factivities) | Workspace | Query `page`, `per-page`, `sort` (`id` or `-id`). | Envelope containing `data: DocumentActivity[]` and header-derived `pagination`. | `200; 401, 403, 404, 500` |
 | `statuses()` | [`GET /v1/documents/statuses`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2Fstatuses) | Workspace | No parameters. | Unwrapped `DocumentStatus[]`. | `200; 401, 500` |
 | `verify($signatureHash)` | [`GET /v1/documents/{documentSignatureHash}/verify`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentSignatureHash%7D%2Fverify) | Public | Signature hash path value. | Unwrapped `DocumentVerification`. | `200; 500` |
 | `publicInfo($documentId)` | [`GET /v1/public/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fpublic%2Fdocuments%2F%7BdocumentId%7D) | Public | Document path ID. | Unwrapped `{resource, id, name, page_count, created_by}` public projection. | `200; 404, 500` |
-| `sendToken($documentId, $recipient, $channel)` | [`PUT /v1/public/documents/{documentId}/send-token`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fpublic%2Fdocuments%2F%7BdocumentId%7D%2Fsend-token) | Public | Service JSON `{recipient, channel: "email"}`. `recipient` must belong to a signer already assigned to this document. | Unwrapped `{document: {resource, id, name, page_count, created_by}, channel, recipient}`. | `200; 500` in spec; service validation may return `400`, missing document `404`. |
+| `sendToken($documentId, $recipient, $channel)` | [`PUT /v1/public/documents/{documentId}/send-token`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fpublic%2Fdocuments%2F%7BdocumentId%7D%2Fsend-token) | Public | Service JSON `{recipient, channel: "email"}`. `recipient` must belong to a signer already assigned to this document. | Unwrapped `{document: {resource, id, name, page_count, created_by}, channel, recipient}`. | `200; 400, 404, 429 within two minutes of the last send, 500` |
 | `listTags($documentId)` | [`GET /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Account/document path IDs. | Unwrapped `Tag[]`. | `200; 401, 500` |
 | `replaceTags($documentId, $tagNames)` | [`PUT /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Required JSON `{tags: string[]}`. Despite an upstream description saying IDs, runtime values are names and missing names are auto-created. Empty replaces the set with none. | Unwrapped `Tag[]`. | `200; 401, 500` |
 | `appendTags($documentId, $tagNames)` | [`POST /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Required JSON `{tags: string[]}` using names; missing names are auto-created. SDK rejects an empty list. | Unwrapped `Tag[]`. | `200; 401, 500` |
 | `detachTag($documentId, $tagId)` | [`DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags%2F%7BtagId%7D) | Workspace | Account, document, and tag path IDs. | Unwrapped `{detached: boolean}`. | `200; 401, 500` |
-| `createFromTemplate($templateId, $signers, $options, $idempotencyKey = null)` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments) | Workspace | See [Create from template body](#create-from-template-body). Optional `Idempotency-Key` header replays the original creation result. `DigitalCertificate` requires a template without placed signer fields; otherwise the API returns `400`. | Unwrapped `Document`. | `200; 400, 401, 500` |
-| `estimateCostFromTemplate($templateId, $signers)` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments%2Festimate-cost) | Workspace | Required `{signers: [{role_id, verification_method?, notification_methods?}]}`; signer ID is not required. `DigitalCertificate` returns `400` when placed signer fields make the assignment `collect`. | Unwrapped `CostEstimate`. | `200; 400, 401, 500` |
+| `createFromTemplate($templateId, $signers, $options, $idempotencyKey = null)` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments) | Workspace | See [Create from template body](#create-from-template-body). Optional `Idempotency-Key` header replays the original creation result. `DigitalCertificate` requires a template without placed signer fields; otherwise the API returns `400`. | Unwrapped `Document` with `status: uploaded` and `assignment: null`. The assignment is created in the background: follow it with `get()` or the `assignment_created` / `document_processing_failed` webhooks. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 409 CreditCeilingExceeded/IdempotencyKeyInUse, 500` |
+| `estimateCostFromTemplate($templateId, $signers)` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments%2Festimate-cost) | Workspace | Required `{signers: [{role_id, verification_method?, notification_methods?}]}`; signer ID is not required. `DigitalCertificate` returns `400` when placed signer fields make the assignment `collect`. | Unwrapped `CostEstimate`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 500` |
 
 ### Create from template body
 
 ```text
 signers*[]
   role_id*               template role ID
-  id                     existing signer ID; required unless `email` is sent
+  id                     existing signer ID; send `id` or `email` (`id` wins when both are sent)
   email                  reuses or creates a signer when `id` is omitted
   name                   full name when creating the signer from `email`
   whatsapp_phone_number  phone when creating the signer from `email`
   verification_method    "Email" | "Whatsapp" | "DigitalCertificate" | "IdDocumentFaceMatchBasic"
   notification_methods[] runtime-preserved list
   step                   positive sequential-signing step
+  embedded               boolean, default false; Email or Whatsapp verification; Embed feature
 editor_fields[]
   field_id*
   value*
@@ -654,6 +671,7 @@ name                     generated document name
 message                  signer invitation message
 expires_at               ISO-8601 date-time
 tags[]                   tag names; missing names are created
+max_total_credits        number >= 0; 409 CreditCeilingExceeded when the request costs more
 ```
 
 The template's `default_document_tags` are always merged into the generated document's tags.
@@ -674,10 +692,10 @@ These public methods perform local/composite behavior rather than map one-to-one
 
 | SDK method | Behavior |
 |---|---|
-| `waitUntilReady($documentId, $maxWaitSeconds, $pollIntervalSeconds)` | Polls [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) until status is `metadata_ready`, `pending_signature`, `pending_identity_review`, `ready`, `certificating`, or `certificated`; throws immediately on `failed`, `expired`, `rejected_by_signer`, or `rejected_by_user`, and otherwise times out. |
-| `isFullySigned($documentId)` | Calls [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) and returns true after every signer has signed, including `pending_identity_review`, `ready`, and throughout `certificating` and `certificated`. The webhook catalog uses `ready`, although the published status catalog omits it. |
-| `getSigningProgress($documentId)` | Calls [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D). Statuses `pending_identity_review`, `ready`, `certificating`, and `certificated` override item metadata to 100%; earlier statuses derive signed/total/pending/percentage from assignment items. |
-| `assertUploadable($filePath)` | Public static validator shared by document/template uploads; requires an existing readable regular `.pdf` no larger than 25 MB, a `%PDF-x.y` header in the first 1 KiB, and `%%EOF` in the final 1 KiB; returns `void`. |
+| `waitUntilReady($documentId, $maxWaitSeconds, $pollIntervalSeconds)` | Polls [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) until status is `metadata_ready`, `pending_signature`, `pending_identity_review`, `certificating`, or `certificated`; throws immediately on `failed`, `expired`, `rejected_by_signer`, or `rejected_by_user`, and otherwise times out. |
+| `isFullySigned($documentId)` | Calls [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) and returns true after every signer has signed, including `pending_identity_review` and throughout `certificating` and `certificated`. |
+| `getSigningProgress($documentId)` | Calls [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D). Statuses `pending_identity_review`, `certificating`, and `certificated` override item metadata to 100%; earlier statuses derive signed/total/pending/percentage from assignment items. |
+| `assertUploadable($filePath)` | Public static validator shared by document/template uploads; requires an existing readable regular non-empty `.pdf`, `.doc`, `.docx` or `.odt` file no larger than 25 MB, and for a `.pdf` a `%PDF-x.y` header in the first 1 KiB and `%%EOF` in the final 1 KiB; returns `void`. |
 | `assertArtifact($artifact)` | Public static validator shared by workspace/signer downloads; accepts `original`, `certificated`, `certificate-page`, `pades`, or `bundle` and returns `void`. |
 
 ### Document authentication and permissions
@@ -690,7 +708,7 @@ OAuth changes the credential header and limits access to the approved workspace 
 | Operations | OAuth scope |
 | --- | --- |
 | Document get/list/search, statuses, activity, artifacts, thumbnails, rendered pages and document-tag reads | `documents:read` |
-| Upload, rename, delete, request signatures, resend, change expiration and document-tag mutations | `documents:write` |
+| Upload, rename, cancel, delete, request signatures, resend, change expiration and document-tag mutations | `documents:write` |
 | Template reads and rendered pages | `templates:read` |
 | Template creation, update and deletion | `templates:write` |
 
@@ -747,31 +765,34 @@ longer includes contract tracking. Writes require the feature and return 403 whe
 |---|---|---|---|---|---|
 | `list($page = 1, $perPage = 25, $filters = [])` | [`GET /v1/accounts/{accountId}/contracts`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fcontracts) | Workspace (`documents:read`) | Query `page`, `per-page`; optional comma-separated `status` (`draft`, `active`, `expired`, `terminated`), `counterparty`, document-name `search`, `end_date_from`, `end_date_to`, `ending_within_days` (0–3650), `external_system`, `external_id`, `sort` (`end_date`, `updated_at`, optional `-` prefix), and `expand=document`. | Envelope with `data: DocumentContract[]` and normalized `pagination`. | `200; 400, 401, 500` |
 | `get($documentId)` | [`GET /v1/accounts/{accountId}/documents/{documentId}/contract`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract) | Workspace (`documents:read`) | Document path ID; no query or body. | Unwrapped `DocumentContract` for a root or `DocumentContractAmendment` for a related document. | `200; 401, 404 no terms, 500` |
-| `update($documentId, $data)` | [`PUT /v1/accounts/{accountId}/documents/{documentId}/contract`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract) | Workspace (`documents:write`) | Non-empty `DocumentContractInput`; fields and null behavior are below. `updated_at` is an optional optimistic-concurrency precondition. | Unwrapped `DocumentContract` or `DocumentContractAmendment`. | `200; 400, 401, 403 feature, 404, 409 changed, 500` |
+| `update($documentId, $data)` | [`PUT /v1/accounts/{accountId}/documents/{documentId}/contract`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract) | Workspace (`documents:write`) | Non-empty `DocumentContractInput`; fields and null behavior are below. `updated_at` is an optional optimistic-concurrency precondition; omit it on new terms and on a first amendment link (`409 ContractChanged` otherwise). | Unwrapped `DocumentContract` (without `amendments`) or `DocumentContractAmendment`. | `200; 400, 401, 403 feature, 404, 409 changed, 500` |
 | `related($documentId, $expand = null)` | [`GET /v1/accounts/{accountId}/documents/{documentId}/contract/related`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract%2Frelated) | Workspace (`documents:read`) | Root or related document path ID; optional `expand=document`, no body. | Unwrapped root `DocumentContract` with every related document in `amendments`. | `200; 401, 404 no family, 500` |
-| `renew($documentId, $data = [])` | [`POST /v1/accounts/{accountId}/documents/{documentId}/contract/renew`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract%2Frenew) | Workspace (`documents:write`) | Optional JSON `{end_date?: date?, value?: number?, term?: integer >= 1, updated_at?: date-time}`. Without a non-empty `end_date`, send the current `term`; an explicit date must be after the current end date. | Unwrapped renewed `DocumentContract`. | `200; 400 invalid/repeated, 401, 403 feature, 404, 409 changed, 500` |
-| `terminate($documentId, $data = [])` | [`POST /v1/accounts/{accountId}/documents/{documentId}/contract/terminate`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract%2Fterminate) | Workspace (`documents:write`) | Optional JSON `{reason?: string? <= 500, updated_at?: date-time}`. HTML is stripped from the reason. | Unwrapped terminated `DocumentContract`. | `200; 400, 401, 403 feature, 404, 409 changed, 500` |
+| `renew($documentId, $data = [])` | [`POST /v1/accounts/{accountId}/documents/{documentId}/contract/renew`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract%2Frenew) | Workspace (`documents:write`) | JSON `{end_date?: date?, value?: number?, term?: integer >= 1, updated_at?: date-time}`; the current `term` or a later `end_date` is required, and the SDK rejects a body with neither locally. A repeated renewal is refused with `400`. | Unwrapped renewed `DocumentContract`, without `amendments`. | `200; 400 invalid/repeated, 401, 403 feature, 404, 409 changed, 500` |
+| `terminate($documentId, $data = [])` | [`POST /v1/accounts/{accountId}/documents/{documentId}/contract/terminate`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fcontract%2Fterminate) | Workspace (`documents:write`) | Optional JSON `{reason?: string? <= 500, updated_at?: date-time}`. HTML is stripped from the reason. | Unwrapped terminated `DocumentContract`, without `amendments`. | `200; 400 AlreadyTerminated or invalid, 401, 403 feature, 404, 409 changed, 500` |
 
 `DocumentContractInput` accepts `status`, `counterparty_name`,
 `counterparty_taxpayer_id`, `value`, `currency`, `start_date`, `end_date`, `auto_renew`,
 `renewal_term_months`, `notice_period_days`, `owner_id`, `metadata`, `external_references`,
 `parent_document_id`, `relation_type`, and `updated_at`. All are optional, but at least one key is
 required. Nullable fields clear their value. `external_references` replaces the complete list;
-`[]` or `null` clears it.
+`[]` or `null` clears it. `currency` is `BRL` when a `value` is set without one. On creation
+`status` may be any value (`expired` needs a past `end_date`, `terminated` an `end_date`);
+afterwards only `draft` or `active`.
 
 On a first amendment link, `parent_document_id` identifies any document in the family and
 `relation_type` is required as `amendment`, `renewal`, or `termination`; the API resolves the root.
 The remaining fields are the delta applied after the related document is certificated. On a pending
 link, a null term drops that term from the delta, and `parent_document_id: null` unlinks it. Applied
 links are read-only. Send the object's last `updated_at` to prevent a concurrent write from being
-overwritten.
+overwritten; on a pending link that is the link's own `updated_at`. New terms and a first link have
+nothing to have read, so an `updated_at` there answers `409 ContractChanged`.
 
 ## Fields (`FieldResource`)
 
-Field definitions are workspace resources. Despite the SDK's optional signer-code argument on
-validation methods, the current OpenAPI document declares Workspace authentication for both
-validation endpoints. A signer code adds signer context; it does not replace the configured API
-key or global Bearer credential.
+Field definitions are workspace resources. The two validation endpoints accept either the
+workspace credential or a signer access code. With `$signerAccessCode` the request carries the
+code alone — the SDK strips the API key or Bearer header — and signer rules apply (`400` before the
+signer's step, `410` once the code closes). Without it they use the workspace credential.
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
@@ -780,8 +801,8 @@ key or global Bearer credential.
 | `get($fieldId)` | [`GET /v1/accounts/{accountId}/fields/{fieldId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D) | Workspace | Field path ID. | Unwrapped `Field`. | `200; 401, 404, 500` |
 | `update($fieldId, $data)` | [`PUT /v1/accounts/{accountId}/fields/{fieldId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D) | Workspace | Required JSON object; published editable fields are `name`, nullable `regex`, and `is_active`. | Unwrapped `Field`. | `200; 401, 404, 500` |
 | `delete($fieldId)` | [`DELETE /v1/accounts/{accountId}/fields/{fieldId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D) | Workspace | Field path ID. | Unwrapped empty list. | `200; 401, 404, 500` |
-| `validate($fieldId, $value, $signerAccessCode)` | [`POST /v1/accounts/{accountId}/fields/{fieldId}/validate`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D%2Fvalidate) | Workspace in spec | Required JSON `{value}`. SDK can additionally send a signer code query, which is undocumented. | Unwrapped `FieldValidation`. | `200; 401, 500` |
-| `validateMultiple($values, $signerAccessCode)` | [`POST /v1/accounts/{accountId}/fields/validate-multiple`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2Fvalidate-multiple) | Workspace in spec | The body is directly a JSON array of required `{field_id, value}` objects; it is not wrapped in another property. Optional SDK signer code is undocumented. | Unwrapped `FieldValidationResult[]`. | `200; 401, 500` |
+| `validate($fieldId, $value, $signerAccessCode)` | [`POST /v1/accounts/{accountId}/fields/{fieldId}/validate`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D%2Fvalidate) | Workspace or Signer | Required JSON `{value}`; optional `signer-access-code` query, sent without the workspace credential. | Unwrapped `FieldValidation`. | `200; 400, 401, 403, 404, 410, 500` |
+| `validateMultiple($values, $signerAccessCode)` | [`POST /v1/accounts/{accountId}/fields/validate-multiple`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2Fvalidate-multiple) | Workspace or Signer | The body is directly a JSON array of required `{field_id, value}` objects; it is not wrapped in another property. Optional `signer-access-code` query, sent without the workspace credential. | Unwrapped `FieldValidationResult[]`. | `200; 400, 401, 403, 404, 410, 500` |
 | `types()` | [`GET /v1/field-types`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Ffield-types) | Workspace | No parameters. | Unwrapped `FieldType[]`. | `200; 401, 500` |
 
 ## Signers (`SignerResource`)
@@ -793,7 +814,7 @@ These are account-owner operations, not signer-session operations.
 | `list($page, $perPage, $search)` | [`GET /v1/accounts/{accountId}/signers`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners) | Workspace | Query `search`, `page`, `per-page`. | Envelope with `data: Signer[]` and normalized `pagination`. | `200; 401, 500` |
 | `create($fullName, $email, $whatsappPhoneNumber, $governmentId)` | [`POST /v1/accounts/{accountId}/signers`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners) | Workspace | Required `full_name`; optional `email`; optional `whatsapp_phone_number` normalized to E.164 and required to include `+` plus country code; optional `government_id` — CPF (11 digits) or CNPJ (14 characters, may be alphanumeric), normalized on save. | Unwrapped `Signer`. | `200; 400, 401, 500` |
 | `get($signerId)` | [`GET /v1/accounts/{accountId}/signers/{signerId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners%2F%7BsignerId%7D) | Workspace | Signer path ID. | Unwrapped `Signer`. | `200; 401, 404, 500` |
-| `update($signerId, $data)` | [`PUT /v1/accounts/{accountId}/signers/{signerId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners%2F%7BsignerId%7D) | Workspace | Required JSON object containing any of `full_name`, `email`, `whatsapp_phone_number`, `government_id`. Formatted CPF/CNPJ input is accepted; the server saves it as digits only. | Unwrapped `Signer`. The response may omit or mask `government_id`; do not rely on an echo. | `200; 400, 401, 404, 500` |
+| `update($signerId, $data)` | [`PUT /v1/accounts/{accountId}/signers/{signerId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners%2F%7BsignerId%7D) | Workspace | Required JSON object containing any of `full_name`, `email`, `whatsapp_phone_number`, `government_id`. Formatted CPF/CNPJ input is accepted; the server saves it as digits only. `null` or `''` clears `email`, `whatsapp_phone_number` or `government_id` (the SDK sends `''` as `null`). | Unwrapped `Signer`. The response may omit or mask `government_id`; do not rely on an echo. | `200; 400, 401, 403, 404, 500` |
 | `delete($signerId)` | [`DELETE /v1/accounts/{accountId}/signers/{signerId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners%2F%7BsignerId%7D) | Workspace | Signer path ID. | Envelope with `data: []`. | `200; 401, 404, 500` |
 | `findByEmail($email)` | Composite over [`GET /v1/accounts/{accountId}/signers`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fsigners) | Workspace | Sends exact email as `search` with `per-page=100`, follows every response page, then matches case-insensitively client-side. | First exact `Signer`, or null. | Same as signer list. |
 | `normalizePhoneNumber(string $phone)` | Local static helper | None | Requires an explicit leading `+` and country code; permits spaces, parentheses, periods, and hyphens; resulting number must contain 8–15 digits and start nonzero. | Canonical E.164-style `+{digits}` string. | Throws `ValidationException` locally on ambiguous/invalid input. |
@@ -804,8 +825,8 @@ channel on an in-flight request rotates its access and verification codes, inval
 links/OTPs. Call the assignment resend endpoint after such an update. `full_name` remains freely
 editable.
 
-Contact updates accept null to clear `email`, `whatsapp_phone_number` or `government_id`; omitted keys
-remain unchanged. The channel-change rules above also apply to clearing contact information.
+Contact updates accept `null` or `''` to clear `email`, `whatsapp_phone_number` or `government_id`;
+a whitespace-only `government_id` is rejected, and omitted keys remain unchanged. The channel-change rules above also apply to clearing contact information.
 
 ## Signer session (`SignerSessionResource`)
 
@@ -816,17 +837,17 @@ signer's inbox after `sendToken()`. Assignment `signing_urls` do not contain the
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `self($accessCode)` | [`GET /v1/signers/self`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2Fself) | Signer | Access code query. | Unwrapped `SignerSelf`. | `200; 401, 500` |
-| `acceptTerms($accessCode)` | [`PUT /v1/signers/accept-terms`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Faccept-terms) | Signer | `signer-access-code` query; no request body. Verify Email/WhatsApp first. | Success envelope fields. | `200; 401, 500` |
-| `verifyCode($accessCode, $verificationCode)` | [`POST /v1/verify`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fverify) | Signer | Access code query plus required JSON `{ "verification-code": string }`. | Success envelope fields. | `200; 400, 401, 500` |
-| `confirmData($documentId, $accessCode, $data)` | [`PUT /v1/documents/{documentId}/signers/confirm-data`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fsigners%2Fconfirm-data) | Signer | Required JSON object. Optional `email`, `whatsapp_phone_number`, `has_accepted_terms`; DigitalCertificate requires `has_accepted_terms: true` before opening the document. Name and government ID are ignored here. Access code query. | Unwrapped `Signer`. | `200; 401, 500` |
-| `uploadSignature($accessCode, $type, $imageBytes, $mimeType, $reuse)` | [`POST /v1/signature`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fsignature) | Signer | Access code query; `type` (`signature` or `initial`) and optional `reuse: boolean`; required raw image body. OpenAPI lists PNG; SDK also accepts JPEG for runtime compatibility. | Success envelope fields. | `200; 401, 500` |
-| `downloadSignature($accessCode, $type)` | [`GET /v1/signature/{signatureType}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsignature%2F%7BsignatureType%7D) | Signer | Signature type path plus access code query. | Raw image bytes. | `200; 401, 404, 500` |
-| `currentDocument($accessCode, $hasAcceptedTerms = null, $documentId = null, $expand = null)` | [`GET /v1/sign`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsign) | Signer | Access code query; optional `has_accepted_terms: boolean`, `document_id` (another assigned envelope member), and `expand=envelope`. For DigitalCertificate this query is too late to satisfy the gate; call `confirmData(..., ['has_accepted_terms' => true, ...])` first. | Unwrapped `Document`. | `200; 400, 401, 409, 500` |
-| `sign($documentId, $assignmentId, $accessCode, $fields)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D) | Signer | Access code query; body is directly an array of `{itemId, fieldId, pageId, value}` objects. The SDK permits `[]`, matching the absence of `minItems`. | Unwrapped result object. | `200; 400, 401, 409, 500` |
-| `decline($documentId, $assignmentId, $accessCode, $reason)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/reject`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Freject) | Signer | Access code query; required JSON `{decline_reason}`. | Unwrapped empty list. | `200; 401, 500` |
-| `identityVerification($accessCode)` | [`GET /v1/signers/identity-verification`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2Fidentity-verification) | Signer | Signer access-code query; no body. | Unwrapped `IdentityVerificationState`. | 200; 401, 500 |
-| `startIdentityVerification($accessCode, $consent)` | [`POST /v1/signers/identity-verification`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fsigners%2Fidentity-verification) | Signer | Signer access-code query plus `{consent: true}` after explicit consent. Local rejection for false. | Unwrapped `IdentityVerificationSession`; URL is a bearer link and must retain its fragment. | 200; 400 existing live session, 401, 500 |
+| `self($accessCode)` | [`GET /v1/signers/self`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2Fself) | Signer | Access code query. | Unwrapped `SignerSelf`. | `200; 400, 401, 403 OAuth token instead of the code, 410, 500` |
+| `acceptTerms($accessCode)` | [`PUT /v1/signers/accept-terms`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Faccept-terms) | Signer | `signer-access-code` query; no request body. Verify Email/WhatsApp first. | Unwrapped `{full_name, email, has_accepted_terms}`. | `200; 400, 401, 410, 500` |
+| `verifyCode($accessCode, $verificationCode)` | [`POST /v1/verify`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fverify) | Signer | Access code query plus required JSON `{ "verification-code": string }`. | Unwrapped empty list. | `200; 400, 401, 410, 429 too many wrong codes (15 minutes), 500` |
+| `confirmData($documentId, $accessCode, $data)` | [`PUT /v1/documents/{documentId}/signers/confirm-data`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fsigners%2Fconfirm-data) | Signer | Required JSON object. Optional `email`, `whatsapp_phone_number`, `has_accepted_terms`; DigitalCertificate requires `has_accepted_terms: true` before opening the document. Name and government ID are ignored here. Access code query. | Unwrapped empty list. | `200; 400, 401, 404, 410, 500` |
+| `uploadSignature($accessCode, $type, $imageBytes, $mimeType, $reuse)` | [`POST /v1/signature`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fsignature) | Signer | Access code query; `type` (`signature` or `initial`) and optional `reuse: boolean`; required raw `image/png` or `image/jpeg` body. | Unwrapped empty list. | `200; 400 SignatureImageInvalid/SignatureImageBlank, 401, 410, 500` |
+| `downloadSignature($accessCode, $type)` | [`GET /v1/signature/{signatureType}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsignature%2F%7BsignatureType%7D) | Signer | Signature type path plus access code query. | Raw image bytes. | `200; 400, 401, 404, 410, 500` |
+| `currentDocument($accessCode, $hasAcceptedTerms = null, $documentId = null, $expand = null)` | [`GET /v1/sign`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsign) | Signer | Access code query; optional `has_accepted_terms: boolean`, `document_id` (another assigned envelope member), and `expand=envelope`. For DigitalCertificate this query is too late to satisfy the gate; call `confirmData(..., ['has_accepted_terms' => true, ...])` first. | Unwrapped `SigningDocument`. | `200; 400, 401, 404, 409 DocumentNotReady/DocumentClosed, 500` |
+| `sign($documentId, $assignmentId, $accessCode, $fields)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D) | Signer | Access code query; body is directly an array of `{itemId, fieldId, pageId, value}` objects. The SDK permits `[]`, matching the absence of `minItems`. | Unwrapped `Assignment` as the signer reads it in their document list: no `signing_urls`, only their own `items`, and the other parties' contact details and ID number null. | `200; 400, 401, 404, 409 DocumentNotReady/DocumentClosed, 410, 500` |
+| `decline($documentId, $assignmentId, $accessCode, $reason)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/reject`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Freject) | Signer | Access code query; required JSON `{decline_reason}`. | Unwrapped empty list. | `200; 400, 401, 404, 410, 500` |
+| `identityVerification($accessCode)` | [`GET /v1/signers/identity-verification`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2Fidentity-verification) | Signer | Signer access-code query; no body. | Unwrapped `IdentityVerificationState`. | 200; 400, 401, 410, 500 |
+| `startIdentityVerification($accessCode, $consent)` | [`POST /v1/signers/identity-verification`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fsigners%2Fidentity-verification) | Signer | Signer access-code query plus `{consent: true}` after explicit consent. Local rejection for false. | Unwrapped `IdentityVerificationSession`; URL is a bearer link and must retain its fragment. | 200; 400 existing live session, 401, 410, 500 |
 
 Only a missing or Expired session can be started. Pending, InReview, Approved, Declined and
 Abandoned sessions cannot be restarted. Declined/Abandoned require a new document and assignment;
@@ -846,14 +867,14 @@ The SDK does not implement that Web PKI browser protocol.
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `current($signerId, $accessCode, $expand = null)` | [`GET /v1/signers/{signerId}/document`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocument) | Signer | Signer path ID plus access code query; optional `expand=envelope`. | Unwrapped `Document`. | `200; 401, 404, 500` |
-| `list($signerId, $accessCode, $filters)` | [`GET /v1/signers/{signerId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments) | Signer | Published query `page`, `per-page`; SDK accepts those filters and adds the access code. | Envelope with `data: Document[]` and normalized `pagination`. | `200; 401, 500` |
-| `listAsWorkspace($signerId, $filters)` | [`GET /v1/signers/{signerId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments) | Workspace API key or Bearer | Same query as `list`, without an access code. The signer must belong to the workspace; rejected on a `Configuration::forPublic()` client. | Same as `list`. | `200; 401, 404, 500` |
-| `search($signerId, $accessCode, $term, $envelopeId = null)` | [`GET /v1/signers/{signerId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments%2Fsearch) | Signer | Signer path ID, access code query, `search` query. | Unwrapped list of the compact document shape (no `assignment` or `pages`). | `200; 401, 500` |
-| `searchAsWorkspace($signerId, $term, $envelopeId = null)` | [`GET /v1/signers/{signerId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments%2Fsearch) | Workspace API key or Bearer | Signer path ID, `search` and optional `envelope_id` query, without an access code. The signer must belong to the workspace; rejected on a `Configuration::forPublic()` client. | Same as `search`. | `200; 401, 404, 500` |
-| `signMultiple($accessCode, $documentIds)` | [`PUT /v1/signers/documents/sign-multiple`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Fdocuments%2Fsign-multiple) | Signer | Access code query; required JSON `{document_ids: string[]}`. SDK rejects an empty list. | Unwrapped empty list. | `200; 401, 500` |
-| `declineMultiple($accessCode, $documentIds, $reason)` | [`PUT /v1/signers/documents/decline-multiple`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Fdocuments%2Fdecline-multiple) | Signer | Access code query; required JSON `{document_ids: string[], decline_reason: string}`. | Unwrapped empty list. | `200; 401, 500` |
-| `download($signerId, $documentId, $accessCode, $artifact)` | [`GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fdownload%2F%7BartifactName%7D) | Public in spec; SDK requires signer code | Artifact is `original`, `certificated`, `certificate-page`, `pades`, or `bundle`; certificate rules match workspace download. | Raw binary bytes. | `200; 404, 500` |
+| `current($signerId, $accessCode, $expand = null)` | [`GET /v1/signers/{signerId}/document`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocument) | Signer | Signer path ID plus access code query; optional `expand=envelope`. | Unwrapped `SigningDocument`. | `200; 400, 401, 404, 500` |
+| `list($signerId, $accessCode, $filters)` | [`GET /v1/signers/{signerId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments) | Signer | Signer path ID plus access code query; optional `envelope_id` (only that envelope's documents), `page`, `per-page` filters. | Envelope with `data: Document[]` and normalized `pagination`. | `200; 400, 401, 403 another signer's code, 410, 500` |
+| `listAsWorkspace($signerId, $filters)` | [`GET /v1/signers/{signerId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments) | Workspace API key or Bearer | Same query as `list`, without an access code. The signer must belong to the workspace; rejected on a `Configuration::forPublic()` client. | Same as `list`. | `200; 400, 401, 403, 404, 500` |
+| `search($signerId, $accessCode, $term, $envelopeId = null)` | [`GET /v1/signers/{signerId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments%2Fsearch) | Signer | Signer path ID, access code query, `search` and optional `envelope_id` query. | Unwrapped list of the compact document shape (no `assignment` or `pages`). | `200; 400, 401, 403 another signer's code, 410, 500` |
+| `searchAsWorkspace($signerId, $term, $envelopeId = null)` | [`GET /v1/signers/{signerId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments%2Fsearch) | Workspace API key or Bearer | Signer path ID, `search` and optional `envelope_id` query, without an access code. The signer must belong to the workspace; rejected on a `Configuration::forPublic()` client. | Same as `search`. | `200; 400, 401, 403, 404, 500` |
+| `signMultiple($accessCode, $documentIds)` | [`PUT /v1/signers/documents/sign-multiple`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Fdocuments%2Fsign-multiple) | Signer | Access code query; required JSON `{document_ids: string[]}`. SDK rejects an empty list. | Unwrapped empty list. | `200; 400, 401, 404, 410, 500` |
+| `declineMultiple($accessCode, $documentIds, $reason)` | [`PUT /v1/signers/documents/decline-multiple`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Fdocuments%2Fdecline-multiple) | Signer | Access code query; required JSON `{document_ids: string[], decline_reason: string}`. | Unwrapped empty list. | `200; 400, 401, 404, 410, 500` |
+| `download($signerId, $documentId, $accessCode, $artifact = 'original')` | [`GET /v1/signers/{signerId}/documents/{documentId}/download/{artifactName}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2F%7BsignerId%7D%2Fdocuments%2F%7BdocumentId%7D%2Fdownload%2F%7BartifactName%7D) | Signer | Signer and document path IDs plus access code query. Only `original` is served; the SDK rejects any other artifact locally. The signed copy reaches signers through `signerSession()->sendCertifiedCopy()` or `downloadFromToken()`. | Raw binary bytes. | `200; 302 no access code, 400, 401, 403 non-original artifact, 404, 410, 500` |
 
 ### Envelope document selection
 
@@ -888,8 +909,8 @@ an API key or OAuth `documents:read` token for the signer's workspace. All calls
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
-| `list($search)` | [`GET /v1/accounts/{accountId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftags) | Workspace | Optional `search` query. This endpoint is not paginated. | Unwrapped `Tag[]`. | `200; 401, 500` |
-| `create($name, $color)` | [`POST /v1/accounts/{accountId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftags) | Workspace | Required `name` (normalized, maximum 64 chars); optional nullable six-character hex `color`, with or without `#`. | Unwrapped `Tag`. Name collision returns 409. | `200; 400, 401, 409, 500` |
+| `list($search)` | [`GET /v1/accounts/{accountId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftags) | Workspace | Optional `search` query. The SDK requests every page (`page`, `per-page=50`) and returns the complete list. | Unwrapped `Tag[]`, flat. | `200; 401, 500` |
+| `create($name, $color)` | [`POST /v1/accounts/{accountId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftags) | Workspace | Required `name` (maximum 64 chars after trimming and collapsing whitespace, as the API normalizes it); optional nullable six-character hex `color`, with or without `#`. | Unwrapped `Tag`. Name collision returns 409. | `200; 400, 401, 409, 500` |
 | `update($tagId, $data)` | [`PUT /v1/accounts/{accountId}/tags/{tagId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftags%2F%7BtagId%7D) | Workspace | Required JSON object with optional `name`, nullable `color`. SDK rejects an empty update. | Unwrapped `Tag`. | `200; 400, 401, 404, 500` |
 | `delete($tagId, $force)` | [`DELETE /v1/accounts/{accountId}/tags/{tagId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftags%2F%7BtagId%7D) | Workspace | Optional `force: boolean` query to detach before deletion. | Unwrapped `{deleted: boolean}`. | `200; 401, 404, 500` |
 
@@ -901,7 +922,7 @@ undocumented and may change independently of the specification.
 | SDK method | Operation | Auth | Request | SDK success return | Statuses/contract |
 |---|---|---|---|---|---|
 | `list($page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/templates`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates) | Workspace | Published query `search`, `page`, `per-page`. SDK also forwards undocumented filters such as `status` and `sort`. | Envelope with `data: Template[]` and normalized `pagination`. | `200; 401, 500` |
-| `create($filePath)` | `POST /v1/accounts/{accountId}/templates` | Workspace | Undocumented multipart PDF `file`; SDK applies the same readable/header/EOF/25-MB preflight as document upload. | Unwrapped `Template`. | **Absent from OpenAPI; subject to change.** |
+| `create($filePath)` | `POST /v1/accounts/{accountId}/templates` | Workspace | Undocumented multipart `file` (PDF, DOC, DOCX or ODT); SDK applies the same preflight as document upload. | Unwrapped `Template`. | **Absent from OpenAPI; subject to change.** |
 | `get($templateId)` | `GET /v1/accounts/{accountId}/templates/{templateId}` | Workspace | Template path ID. | Unwrapped `Template`, including roles, pages, and `default_document_tags`. | **Absent from OpenAPI; subject to change.** |
 | `update($templateId, $data)` | `PUT /v1/accounts/{accountId}/templates/{templateId}` | Workspace | Undocumented editable subset `{name, document_name, message}`. | Unwrapped `Template`. | **Absent from OpenAPI; subject to change.** |
 | `delete($templateId)` | `DELETE /v1/accounts/{accountId}/templates/{templateId}` | Workspace | Template path ID. | Unwrapped success data. | **Absent from OpenAPI; subject to change.** |
@@ -922,7 +943,7 @@ an event receives it independently. The subscription methods (`register`, `get`,
 | `listEndpoints($url = null)` | [`GET /v1/accounts/{accountId}/webhooks/endpoints`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints) | Workspace (`account:read`) | Account path and optional exact `url` query. | Unwrapped `WebhookEndpoint[]`, oldest first. | `200; 401, 500` |
 | `createEndpoint($url, $email, $events = [], ?$name = null, $isActive = true, $signingEnabled = false)` | [`POST /v1/accounts/{accountId}/webhooks/endpoints`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints) | Workspace (`webhooks:write`) | Required JSON `{url, email, events}`, plus `is_active`, `signing_enabled` and, when not null, `name`. New URLs require HTTPS. Empty SDK events selects `DEFAULT_EVENTS`. | Unwrapped `WebhookEndpoint`, plus `secret` when signing is enabled. | `200; 400 duplicate/invalid URL, 401, 403 past the plan's endpoint limit, 500` |
 | `getEndpoint($endpointId)` | [`GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints%2F%7BendpointId%7D) | Workspace (`account:read`) | Endpoint path ID. | Unwrapped `WebhookEndpoint`. | `200; 401, 404, 500` |
-| `updateEndpoint($endpointId, $changes)` | [`PUT /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints%2F%7BendpointId%7D) | Workspace (`webhooks:write`) | Non-empty partial JSON of `url`, `email`, `events`, `name`, `is_active`, `signing_enabled`; changed URLs require HTTPS. Event keys are reindexed to send a JSON array. Enabling signing creates and returns a secret only when none exists; disabling discards it. Setting `is_active: true` lifts a delivery hold. | Unwrapped `WebhookEndpoint`, plus a new `secret` when signing is first enabled. | `200; 400, 401, 404, 500` |
+| `updateEndpoint($endpointId, $changes)` | [`PUT /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints%2F%7BendpointId%7D) | Workspace (`webhooks:write`) | Non-empty partial JSON of `url`, `email`, `events` (`[]` accepted), `name`, `is_active`, `signing_enabled`; changed URLs require HTTPS. Event keys are reindexed to send a JSON array. `signing_enabled: true` generates a secret when the endpoint has none and keeps the current one otherwise; `false` discards it. Setting `is_active: true` lifts a delivery hold. | Unwrapped `WebhookEndpoint`, plus `secret` only when this request turned signing on. | `200; 400, 401, 404, 500` |
 | `deleteEndpoint($endpointId)` | [`DELETE /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints%2F%7BendpointId%7D) | Workspace (`webhooks:write`) | Endpoint path ID. | `[]`. | `200; 401, 404, 500` |
 | `deleteEndpointByUrl($url)` | [`DELETE /v1/accounts/{accountId}/webhooks/endpoints`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints) | Workspace (`webhooks:write`) | Required exact `url` query; no body. | `[]`. | `200; 400 missing URL, 401, 404 no matching endpoint, 500` |
 | `endpointSecret($endpointId)` | [`GET /v1/accounts/{accountId}/webhooks/endpoints/{endpointId}/secret`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fendpoints%2F%7BendpointId%7D%2Fsecret) | API key or user token; not OAuth | Endpoint path ID. | The `whsec_` secret string from `data.secret`. | `200; 400 signing disabled, 401, 404, 500` |
@@ -948,7 +969,6 @@ Operations above refer to the shared response schemas below. `?` means nullable.
 |---|---|
 | `Envelope` | `status: integer`, `message: string`. Operations add their own `data` property; some success envelopes have no data. |
 | `ErrorEnvelope` | `status: integer`, `message: string`, `data: object?`. |
-| `ApiKey` | `api_key: string?`. It is full only immediately after generation and otherwise masked. |
 | `OAuthTokenRequest` | Required `grant_type`, `client_id`; authorization-code fields `code`, `redirect_uri`, `code_verifier`; refresh field `refresh_token`; optional `client_secret` for confidential clients and `resource`. Internal-only token exchange additionally uses `subject_token`, `subject_token_type`, `requested_token_type`; ordinary clients cannot use it and the SDK exposes no exchange helper for that grant. |
 | `OAuthRevokeRequest` | Required `token`, `client_id`; optional `token_type_hint: access_token\|refresh_token` and confidential-client `client_secret`. |
 | `AuthSession` | `access_token: string`, `user: AuthUser`, `accounts: AuthAccount[]`. |
@@ -960,20 +980,21 @@ Operations above refer to the shared response schemas below. `?` means nullable.
 
 | Schema | Fields |
 |---|---|
-| `Account` | `resource`, `id`, `name`, `primary_color?`, `secondary_color?`, `notification_sender_type: "User"\|"Account"`, `roles: string[]`, `is_delete_allowed`, `created_at`. |
-| `AccountTheme` | `account_name`, `primary_color`, `secondary_color?`, `logo`. Colors omit the leading `#`; logo is a URL. |
+| `Account` | `resource`, `id`, `name`, `primary_color?`, `secondary_color?`, `notification_sender_type: "User"\|"Account"`, `roles: string[]`, `is_delete_allowed`, `limits: {webhook_endpoints: integer}` (only from `get()`, not in lists; more keys may be added), `signing_features` (only with `expand=signing_features`: booleans `DigitalCertificate`, `VerificationIdDocumentFaceMatchBasic`, `WhatsappNotification`, `VerificationBypass`, `Embed`), `created_at`. |
+| `AccountTheme` | `account_name`, `primary_color`, `secondary_color`, `logo?`. Colors omit the leading `#` and fall back to the platform defaults; `logo` is an absolute URL, or `null` when the account has no logo. |
 | `Signer` | `resource`, `id`, `full_name`, `email?`, `whatsapp_phone_number?`, `government_id?`, `has_accepted_terms`. `government_id` is the normalized CPF (11 digits) or CNPJ (14 characters; may be alphanumeric); create and update payloads accept it with or without formatting, and the server saves the normalized value. |
-| `SignerSelf` | Every `Signer` field plus `has_signature`, `has_initial`, `is_signature_reusable`. |
+| `SignerSelf` | Every `Signer` field plus `has_signature`, `has_initial`, `is_signature_reusable`, `verification_method` (this signature request's). |
 | `Tag` | `resource`, `id`, `name`, `color?`, `created_at`, `updated_at`. Color is six-character hex without `#`. |
 
 ### Document schemas
 
 | Schema | Fields |
 |---|---|
-| `Document` | `resource`, `id`, `account_id`, `template_id?`, `name`, `status`, `artifacts: object`, `is_closed`, `has_contract`, `signing_url`, `decline_reason?`, `declined_by: Signer?`, `tags: {id,name}[]`, `assignment: Assignment?`, `pages: DocumentPage[]`, `created_at`, `updated_at`. |
+| `Document` | `resource` (single responses), `id`, `account_id`, `template_id?`, `name`, `status`, `artifacts: object`, `is_closed`, `signing_url`, `verification_code?`, `verification_url?` (both `null` until `certificated`), `decline_reason?`, `declined_by: Signer?`, `tags: {id,name,color?}[]`, `assignment: Assignment?`, `pages: DocumentPage[]`, `envelope_id?` and `envelope: {id,name}?` (only with `expand` on `get()`), `has_contract` (only on `get()` by the workspace; a missing key means unknown), `created_at`, `updated_at`. |
 | `DocumentPage` | `id`, `number: integer`, `height: integer`, `width: integer`, `download_url`. |
-| `DocumentStatus` | `code`, `deletable: boolean`. Catalog codes: `uploading`, `uploaded`, `metadata_processing`, `metadata_ready`, `expired`, `certificating`, `certificated`, `rejected_by_signer`, `pending_signature`, `pending_identity_review`, `rejected_by_user`, `failed`. Webhook/runtime status `ready` is also supported through `STATUS_READY`. |
-| `DocumentVerification` | `hash`, `id?`, `agreement_code?: string?` (the agreement code printed on the certificate; may be absent — sandbox omits it — or null, so read it with `$result['agreement_code'] ?? null`), `status?`, `page_count: string?`, `signer_count: string?`, `completed_count: integer?`, `completed_at?`, `verified_at`, `is_valid`, `message`. Note that the published types of page and signer count are strings. |
+| `SigningDocument` | Every `Document` field plus `current_signer` (`Signer` plus `verification_method`, `notification_methods?`, `completed`), `is_signer_access_closed: boolean`, `certified_copy: {available, notification_method: Email\|Whatsapp?, resends_left: integer?}`. The assignment carries only this signer's items and leaves out the other signers, `signing_urls`, copy receivers and `summary`. Once the code is closed, only `id`, `name`, `status`, these three, and `envelope` when requested. |
+| `DocumentStatus` | `code`, `deletable: boolean`. Catalog codes: `uploading`, `uploaded`, `metadata_processing`, `metadata_ready`, `expired`, `certificating`, `certificated`, `rejected_by_signer`, `pending_signature`, `pending_identity_review`, `rejected_by_user`, `failed`. `ready` is not a document status, so `DocumentResource::STATUS_READY` is deprecated. |
+| `DocumentVerification` | `hash`, `id?`, `agreement_code?: string?` (the agreement code printed on the certificate; may be absent — sandbox omits it — or null, so read it with `$result['agreement_code'] ?? null`), `status?`, `page_count: string?`, `signer_count: string?`, `completed_count: integer?`, `completed_at?`, `certificated_at?` (when certification was recorded; `null` when unknown), `verified_at`, `is_valid`, `message`. Note that the published types of page and signer count are strings. |
 | `DocumentActivity` | `id: integer`, `event`, `message`, `payload: object?`, `origin: {ip, user-agent}?`, `created_at` ISO-8601 date-time. |
 | `DocumentStatsRow` | `period`, `documents_uploaded`, `documents_sent`, `signature_requests`, `signature_requests_notification_email`, `signature_requests_notification_whatsapp`, `signature_requests_notification_bypass`, `signature_requests_verification_email`, `signature_requests_verification_whatsapp`, `signature_requests_verification_bypass`, `signature_requests_verification_digital_certificate`, `signature_requests_viewed`, `signature_requests_completed`, `documents_certified`; all metrics except `period` are integers. |
 
@@ -987,7 +1008,7 @@ mutually exclusive and always sum to `signature_requests`.
 
 | Schema | Fields |
 |---|---|
-| `DocumentContract` | `resource: document_contract`, `document_id`, `status: draft\|active\|expired\|terminated`, `counterparty_name?`, `counterparty_taxpayer_id?`, `value: number?`, `currency?`, `start_date?`, `end_date?`, `auto_renew`, `renewal_term_months: integer?`, `notice_period_days: integer?`, `term: integer`, `owner_id?`, `metadata: object?`, `external_references: {system,id}[]?`, optional expanded `document: Document`, optional `amendments: DocumentContractAmendment[]`, `created_at`, `updated_at`. |
+| `DocumentContract` | `resource: document_contract`, `document_id`, `status: draft\|active\|expired\|terminated`, `counterparty_name?`, `counterparty_taxpayer_id?`, `value: number?`, `currency?`, `start_date?`, `end_date?`, `auto_renew`, `renewal_term_months: integer?`, `notice_period_days: integer?`, `term: integer`, `owner_id?`, `metadata: object?`, `external_references: {system,id}[]?`, optional expanded `document: Document`, `amendments: DocumentContractAmendment[]` (only on `get()` and `related()`, never on lists or write responses), `created_at`, `updated_at`. |
 | `DocumentContractAmendment` | `resource: document_contract_amendment`, `document_id`, `document_name`, `parent_document_id`, `relation_type: amendment\|renewal\|termination`, `number: integer?`, `status: pending\|applied`, `document_status`, `apply_error?`, `currency?`, `terms: object?`, `changes: object?`, `applied_at?`, `created_at`, `updated_at`. |
 | `DocumentContractInput` | Optional `status`, `counterparty_name?`, `counterparty_taxpayer_id?`, `value?`, `currency?`, `start_date?`, `end_date?`, `auto_renew`, `renewal_term_months?`, `notice_period_days?`, `owner_id?`, `metadata?`, `external_references?`, `parent_document_id?`, `relation_type`, `updated_at`. A request must contain at least one field. |
 
@@ -999,15 +1020,15 @@ mutually exclusive and always sum to `signature_requests`.
 | `IdentityVerificationState` | `can_start: boolean`, `status: string?`, `url: string?` (Pending only), `expires_at: date-time?`, `completed_at: date-time?`. |
 | `IdentityVerificationSession` | `id: string`, `url: string`, `expires_at: date-time?`. Open the capture URL unchanged, including `#t=`; keep this bearer link out of logs and browser storage. |
 | `SignerIdentityReview` | `id`, `status: Pending\|InReview\|Approved\|Declined\|Expired\|Abandoned`, `provider: AssinafyVerify`, `verification_method: IdDocumentFaceMatchBasic`, `reason_codes: {code,description}[]`, `evidence_available: boolean`, `expected: {name?,cpf?}?`, `document: {type?,name?,cpf?}?`, `matches: {cpf: boolean?,name: number?,birth_date: boolean?}?`, `checks: {name,result,score: number?,reasons: string[]}[]`, `images: string[]`, `ruleset_version?`, `evidence_sha256?`, `reviewed_by: {id,name}?`, `reviewed_at: date-time?`, `review_note?`, `completed_at: date-time?`. Images exist only during InReview. Provider-approved evidence without review is in the signer_identity_verified activity. |
-| `AssignmentSigner` | Every `Signer` field plus `verification_method?`, `notification_methods: string[]?`, `step: integer?`, `notified: boolean?`, `completed: boolean?`, `notification_history: NotificationHistoryEntry[]?`. |
-| `NotificationHistoryEntry` | `event`, `status: "sent"\|"failed"`, `error_code?`, `error_message?`, `sent_at?`, `failed_at?`. |
+| `AssignmentSigner` | Every `Signer` field plus `verification_method?`, `notification_methods: string[]?`, `step: integer?`, `notified: boolean?`, `identity_verification_status: Pending\|InReview\|Approved\|Declined\|Expired\|Abandoned?`, `completed: boolean?`, `notification_history: NotificationHistoryEntry[]?`. |
+| `NotificationHistoryEntry` | `event`, `status: "sent"\|"delivered"\|"opened"\|"failed"` (furthest stage reached), `error_code: MailboxFull\|AddressNotFound\|AddressSuppressed\|ContentRejected\|MarkedAsSpam\|NotOnWhatsapp\|RecipientRestricted\|NotSent\|Unknown?` and `error_message?` (only when `failed`), `sent_at: date-time?`, `failed_at: date-time?`. |
 | `DisplaySettings` | Required `left: number >= 0`, `top: number >= 0`, `width: number > 0`, `height: number > 0`, `fontSize: number > 0`; optional `fontFamily: string`, `backgroundColor: string`. Geometry is in 150-DPI page-image pixels from the upper-left corner and must remain within the page. |
 | `AssignmentItem` | `id`, `page: DocumentPage?`, `signer: object`, `field: object?`, `display_settings: DisplaySettings\|open legacy value`, `value: object?`, `completed: boolean`. Collect items use `DisplaySettings`; virtual/legacy responses may return an empty or non-object value. |
 | `AssignmentSummary` | `signer_count: integer`, `completed_count: integer`, `signers: object[]`. |
-| `SigningUrl` | `signer_id`, `url`. It has no access-code field, and the URL must not be parsed as if one were present. |
+| `SigningUrl` | `signer_id`, `url: string?`, `embedded: boolean`. With Email the URL is a page where the signer asks for their invitation again; it is `null` for a signer notified only by WhatsApp and for an embedded signer. It has no access-code field, and the URL must not be parsed as if one were present. |
 | `CostEstimate` | `documents: integer`, `credits: number`, `needs_extra_document`, `extra_document_cost: number`, `total_credits: number`, `breakdown: CostEstimateBreakdownItem[]`, `document_balance: number`, `credit_balance: number`, `has_sufficient_resources`, `blocking_reason?`, `message?`. |
 | `CostEstimateBreakdownItem` | `code`, `name`, `cost: number`, `quantity: integer`, `unit_cost: number`. |
-| `ResendCostEstimate` | `total: number`, `breakdown: {code, name, cost: number}[]`, `credit_balance: number`, `has_sufficient_credits: boolean`. |
+| `ResendCostEstimate` | `total: number`, `breakdown: {code, name, cost: number}[]`, `credit_balance: number?` (`null` when unlimited), `has_sufficient_credits: boolean`. |
 
 `CostEstimate.blocking_reason` is one of `PendingPayment`, `InsufficientDocuments`, or
 `InsufficientCredits`. Use the returned `unit_cost`, `quantity` and `cost` values for current prices.
@@ -1056,11 +1077,11 @@ Template status is one of `Uploading`, `Uploaded`, `Processing`, `Ready`, or `Fa
 |---|---|
 | `WebhookEndpoint` | Single responses add `resource`; all responses include `id`, `name: string?`, `url`, `email`, `events: string[]`, `is_active`, `is_held`, `held_since?`, `signing_enabled`, `created_at`, `updated_at`. |
 | `WebhookEndpointSecret` | `secret: string`, a `whsec_` prefix followed by the base64-encoded HMAC key. Secret reads and rotation return this object inside `data`; SDK methods return the string. |
-| `WebhookSubscription` | `events: string[]`, `is_active`, `url?`, `email?`, `updated_at?`. |
-| `WebhookDispatch` | `resource`, `id`, `event`, `activity_id: integer`, `endpoint_id?`, `endpoint?`, `payload: object?`, `delivered`, `webhook_id?`, `attempt: integer?`, `kind: scheduled\|probe\|manual`, `will_retry`, `http_status: integer?`, `response_body?`, `error?`, `created_at`, `updated_at`. Stored response body is truncated to 2,000 characters. |
+| `WebhookSubscription` | `events: string[]`, `is_active`, `is_held`, `held_since: integer?` (Unix seconds; `null` while deliveries run), `url?`, `email?`, `updated_at?`. |
+| `WebhookDispatch` | `resource`, `id`, `event`, `activity_id: integer`, `endpoint_id?`, `endpoint?`, `payload: object?`, `delivered`, `webhook_id?`, `attempt: integer?`, `kind: scheduled\|probe\|manual`, `will_retry`, `duration_ms: integer?` (`null` when no request was sent), `http_status: integer?`, `response_body?`, `error?`, `created_at`, `updated_at`. Stored response body is truncated to 2,000 characters. |
 | `WebhookEvent` | Required `id: integer`, `event: string`, `created_at: integer` Unix seconds, `subject: object`, `object: object`, `account_id: string`; nullable `message`, `payload: object?`, `origin: {ip,user-agent}?`. See the complete incoming body and event catalog below. |
 | `WebhookEventType` | `id`, `description`. |
-| `WhatsappNotification` | `sent_at: integer` Unix timestamp, `header`, `body`, `buttons: {text}[]`, `phone_number`, `signer_id`. |
+| `WhatsappNotification` | `sent_at: date-time`, `header`, `body`, `buttons: {text}[]`, `phone_number`, `signer_id`. |
 
 ### Inline success and restriction shapes
 
@@ -1070,7 +1091,7 @@ These response data objects are defined directly on operations rather than as re
 - Document tag detach: `{detached: boolean}`.
 - Tag deletion: `{deleted: boolean}`.
 - Password change/reset responses: `{email: string}`.
-- Sign-assignment response: unconstrained `object`.
+- Sign-assignment response: the `Assignment` as the signer reads it, with no `signing_urls`, only their own `items`, and the other parties' contact details and ID number null.
 - Successful deletion responses: empty array `[]`.
 - Account deletion restriction error: `restrictions[]` containing `code`, `message`, and `account_ids[]`; code is `ActivePaidSubscription` or `PendingDocuments`.
 
@@ -1103,7 +1124,8 @@ object      polymorphic resource object with expanded relationships
 account_id  owning account ID
 ```
 
-`subject` and `object` include a `type` of `User`, `Signer`, `Account`, `Document`, or `Template`.
+`subject` and `object` include a `type` of `User`, `Signer`, `Account`, `Document`, or `Template`,
+or `ActivityEventSubscription` (a webhook endpoint) in a `webhook_test` delivery.
 Account payloads omit the `integration` relationship. `WebhookEventParser` accepts these
 polymorphic objects without imposing a fixed resource shape.
 
@@ -1117,6 +1139,8 @@ polymorphic objects without imposing a fixed resource shape.
 | `assignment_created` | User → Document | `user_name`, `user_email`, `user_telephone` |
 | `document_ready` | Account → Document | none |
 | `document_processing_failed` | Account → Document | `error_message` |
+| `document_expiring` | Document → Document | none; sent once per deadline, under 24 hours before it |
+| `document_expired` | Document → Document | none; the document is now `expired` |
 | `document_contract_updated` | User or Account → Document | `user_name` for a user change, `end_date`, `changed` |
 | `document_contract_renewal_notice` | Account → Document | `end_date` |
 | `document_contract_expiring` | Account → Document | `days_before`, `end_date` |
@@ -1125,28 +1149,31 @@ polymorphic objects without imposing a fixed resource shape.
 | `document_contract_terminated` | User → Document | `user_name`, `reason`, `end_date`, `changed` |
 | `document_contract_amended` | User or Account → parent Document | related `document_id`, `relation_type`, `number`, `changes`, `end_date`, `changed`, optional `user_name` |
 | `document_contract_amendment_updated` | User → related Document | `user_name`, `parent_document_id`, `relation_type`, `terms`, `changed` |
-| `signature_requested` | User → Document | `signer_full_name`, `signer_email`, `signer_whatsapp_phone_number`, `notification_method` |
+| `signature_requested` | User → Document | `signer_full_name`, `signer_email`, `signer_whatsapp_phone_number`, `notification_method` (`email`, `whatsapp` or `bypass`) |
+| `signature_reminder_sent` | Document → Document | `signer_full_name`, `signer_email`, `signer_whatsapp_phone_number`, `notification_method` (`email` or `whatsapp`); one per method sent |
+| `signature_request_delivery_failed` | Signer → Document | `signer_full_name`, `signer_email`, `signer_whatsapp_phone_number`, `notification_method` (`whatsapp`) |
 | `signer_created` | User → Signer | `signer_full_name` |
 | `signer_email_verified` | Signer → Document | `signer_full_name`, `signer_email` |
 | `signer_whatsapp_verified` | Signer → Document | `signer_full_name`, `signer_whatsapp_phone_number` |
 | `signer_data_confirmed` | Signer → Document | `signer_full_name`, `signer_email`, `signer_whatsapp_phone_number`, `verification_method` |
 | `signer_viewed_document` | Signer → Document | `signer_full_name` |
 | `signer_identity_verified` | Signer → Document | `signer_full_name`, `evidence` when available |
-| `signer_identity_verification_failed` | Signer → Document | `signer_full_name`, `reason` |
+| `signer_identity_verification_failed` | Signer → Document | `signer_full_name`, `reason` (`provider_declined`, `identity_binding_failed`, `workflow_capability_mismatch`, `reviewer_rejected`) |
 | `signer_identity_review_required` | Signer → Document | `signer_full_name`, `reason_codes` |
 | `signer_identity_review_approved` | Signer → Document | `signer_full_name`, `reviewer_id`, `reviewer_name`, `reason_codes` |
-| `signer_identity_review_rejected` | Signer → Document | `signer_full_name`, `reviewer_id`, `reviewer_name`, `note` |
-| `signer_signed_document` | Signer → Document | `signer_full_name` |
+| `signer_identity_review_rejected` | Signer → Document | `signer_full_name`, `reviewer_id`, `reviewer_name`, `note` (HTML-escaped) |
+| `signer_signed_document` | Signer → Document | `signer_full_name`; a digital-certificate signer adds `verification_method` (`DigitalCertificate`), `certificate_holder`, `certificate_type`, `cpf`, `cnpj`, `serial_number`, `issuer`, `signed_at` (Unix time) |
 | `signer_rejected_document` | Signer → Document | `signer_full_name` |
 | `user_rejected_document` | User → Document | `user_name` |
 | `template_created` | User → Template | none |
 | `template_processed` | User → Template | none |
 | `template_processing_failed` | Account → Template | `error_message` |
 
-`assignment_created` and `document_metadata_ready` have no guaranteed order in the virtual pre-metadata flow. Consumers must tolerate new event fields and unknown event codes. The SDK exposes constants for all 31 documented events; `eventTypes()` remains the authoritative runtime catalog for future additions.
+`assignment_created` and `document_metadata_ready` have no guaranteed order in the virtual pre-metadata flow. Consumers must tolerate new event fields and unknown event codes. The SDK exposes constants for all 35 documented events; `eventTypes()` remains the authoritative runtime catalog for future additions.
 
-`document_ready` deliveries use document status `ready`. Consumers should use the actual
-`Document.status` value delivered and tolerate future status values.
+`document_ready` is sent once the document status is `certificated`; `artifacts` holds the signed
+files. Consumers should use the actual `Document.status` value delivered and tolerate future status
+values.
 
 ## Named OpenAPI examples
 

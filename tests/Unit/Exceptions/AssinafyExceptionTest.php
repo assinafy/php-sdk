@@ -62,4 +62,13 @@ final class AssinafyExceptionTest extends TestCase
         $garbage = new ApiException('Slow down', 429, null, null, ['Retry-After' => 'soon-ish']);
         $this->assertNull($garbage->getRetryAfter());
     }
+
+    public function testErrorCodeReadsTheRefusalCodeOnly(): void
+    {
+        $closed = ApiException::fromResponse(409, ['status' => 409, 'message' => 'Closed', 'code' => 'DocumentClosed']);
+        $this->assertSame('DocumentClosed', $closed->getErrorCode());
+        $this->assertNull(ApiException::fromResponse(400, ['message' => 'Bad request.'])->getErrorCode());
+        $this->assertNull((new ApiException('Bad', 400, ['code' => 400]))->getErrorCode());
+        $this->assertNull((new ApiException('Bad', 400))->getErrorCode());
+    }
 }

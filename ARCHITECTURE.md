@@ -115,8 +115,9 @@ per-connection refresh locking — the SDK stores nothing and renews nothing. Se
 compatibility methods.
 
 The high-level `uploadAndRequestSignatures()` workflow validates every signer description before
-uploading, uploads a PDF, optionally waits for document readiness, resolves or creates signers,
-and creates a virtual assignment. Digital-certificate entries must reference an existing signer
+uploading, applying the assignment resource's own signer rules through
+`AssignmentResource::validateSigners()`, uploads the file, optionally waits for document readiness,
+resolves or creates signers, and creates a virtual assignment. Digital-certificate entries must reference an existing signer
 with `government_id` and occupy a signing step alone; the helper never invents certificate
 completion routes absent from the API contract.
 
@@ -133,7 +134,7 @@ Each resource extends `AbstractResource`, which centralizes account paths, path-
 |---|---|
 | `accounts()` | Account discovery and management, branding, and account statistics |
 | `assignments()` | Signature requests and Email/WhatsApp/DigitalCertificate/biometric estimates, identity reviews/evidence, resend, expiration resets, and WhatsApp history |
-| `auth()` | Login, social login, password flows, API-key lifecycle, and legacy social URL builders |
+| `auth()` | Login, social login, two-factor login, password flows, and legacy social URL builders |
 | `contracts()` | Document contract terms, amendment families, renewals, and terminations |
 | `documents()` | Document upload, retrieval, search, downloads (including `pades`), tags, verification, and template-driven creation |
 | `envelopes()` | Multi-document signer journeys, cost estimates, lifecycle and artifacts |
@@ -245,7 +246,7 @@ The upload-and-assign helper composes existing public methods rather than duplic
 
 ```text
 uploadAndRequestSignatures()
-  -> validate signer descriptions
+  -> validate contacts locally, then assignments()->validateSigners()
   -> documents()->upload()
   -> documents()->waitUntilReady() when enabled
   -> signers()->findByEmail() or signers()->create()

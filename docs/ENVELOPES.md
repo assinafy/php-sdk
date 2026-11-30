@@ -7,10 +7,12 @@ adding a document also require the Envelopes plan feature; unavailable features 
 
 An envelope has no status of its own: `counts` groups its documents by status. Every document keeps
 its assignment, certificate and downloads. Upload PDFs and wait for `metadata_ready` before adding
-them; they must have no assignment. Maximum: 20 documents, 20 signers, 2,000 fields and 100 copy
-receivers. Every signer must appear on at least one document. Envelope signing is parallel: do not
-send `step`. A certificate signer must be alone on each of their documents, which must be `virtual`.
-Biometric verification is shared across that signer's documents in the envelope.
+them; they must have no assignment. Maximum: 20 documents at a time (60 over the envelope's life,
+removed ones included), 20 signers, 2,000 fields and 100 copy receivers. Free plans allow up to
+three distinct signers per envelope (`403 FreePlanSignerLimit`). Every signer must appear on at
+least one document. Envelope signing is parallel: do not send `step`. A certificate signer must be
+alone on each of their documents, which must be `virtual`. Biometric verification is shared across
+that signer's documents in the envelope.
 
 ## Create and estimate
 
@@ -83,7 +85,7 @@ $collect = [
 
 The fields must belong to this document's signers; every listed signer needs a field. Coordinates
 are page-image pixels at 150 DPI. `expires_at` accepts ISO 8601 text, Unix seconds or null;
-o offset means UTC and a date alone ends at 23:59 UTC. A nonempty expiration must be at least
+no offset means UTC and a date alone ends at 23:59 UTC. A nonempty expiration must be at least
 one hour ahead. Null, zero, empty text or omission means no expiration.
 
 ## Envelope response
@@ -110,7 +112,8 @@ The example shows one document; `documents` includes every current document in p
     'counts' => ['pending_signature' => 1],
     'signing_urls' => [[
         'signer_id' => 'signer-id',
-        'url' => 'https://app.assinafy.com.br/sign/signing-token',
+        'url' => 'https://app.assinafy.com.br/sign/agreement-id?email=signer%40example.com',
+        'embedded' => false,
     ]],
     'created_at' => '2026-11-01T12:00:00Z',
 ]
@@ -119,7 +122,9 @@ The example shows one document; `documents` includes every current document in p
 `counts` is null when no document remains. List results omit the single-resource `resource` and
 include only thumbnail artifacts, whose URLs may return 404 until generation finishes.
 Certified documents expose their available certified artifacts; PAdES appears only when available.
-Signing links carry credentials; do not log them.
+An Email signer's `url` opens a page where the signer requests their invitation again by e-mail;
+`url` is null for an embedded signer and for one notified only by WhatsApp.
+Signing links can carry credentials; do not log them.
 
 ## Read, update and activity
 
@@ -128,7 +133,9 @@ Envelope response above. The workspace must own the envelope; missing resources 
 
 `list(int $page = 1, int $perPage = 20, array $filters = []): array`:
 `GET /envelopes`, query `['page' => 1, 'per-page' => 20, 'search' => 'agreement', 'status' => 'open']`.
-`status` is `open` or `closed`; omit either filter to include all matches. Newest first. Response:
+`status` is `open` or `closed`; omit either filter to include all matches. Newest first.
+`$client->documents()->list(1, 20, ['envelope_id' => 'envelope-id'])` lists an envelope's documents
+in full; `documents()->search()` accepts the same filter. Response:
 
 ```php
 [
@@ -168,6 +175,8 @@ Use `id` for oldest first. Includes documents taken out, but not deleted documen
 The open envelope gains the ready unassigned document last. Only existing envelope signers may be
 selected. `entries`, `expires_at`, `copy_receiver_ids` follow creation. Invitations are sent again
 to chosen signers; only digital-certificate signatures add cost. Returns the Envelope response.
+An envelope holds up to 20 documents at a time and 60 over its life, removed ones included; past
+either limit the API returns 400 and sends nothing.
 Closed envelope: `409 EnvelopeClosed`; exceeded ceiling: `409 CreditCeilingExceeded`.
 
 `removeDocument(string $envelopeId, string $documentId): array`:
@@ -187,6 +196,9 @@ Closed envelope: `409 EnvelopeClosed`; nothing left to sign or insufficient cred
 Cancels cancellable documents and notifies participants. Closed, fully signed and certificating
 documents stay unchanged. Repeating is safe. Response:
 `[['id' => 'agreement-id', 'status' => 'rejected_by_user', 'cancelled' => true]]`.
+`documents()->cancel()` cancels a single document outside an envelope; on a document of an envelope
+with any document still open it returns `409 EnvelopeOpen`, so use `envelopes()->cancel()` or
+`envelopes()->removeDocument()`.
 
 `delete(string $envelopeId): array`: `DELETE /envelopes/{envelopeId}`, no body/query, response `[]`.
 All documents must be closed; otherwise `409 EnvelopeOpen`. Documents, certificates and downloads

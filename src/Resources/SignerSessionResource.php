@@ -20,6 +20,11 @@ use Assinafy\SDK\Exceptions\ValidationException;
  *   - GET  /sign                                       (current document/assignment view)
  *   - POST /documents/{documentId}/assignments/{id}    (sign — collect method)
  *   - PUT  /documents/{documentId}/assignments/{id}/reject (decline)
+ *   - GET  /signers/identity-verification              (identity document check state)
+ *   - POST /signers/identity-verification              (start the identity document check)
+ *   - GET  /sign/theme
+ *   - GET  /sign/logo
+ *   - POST /sign/certified-copy
  *
  * The access code is required for every call.
  */
@@ -34,21 +39,25 @@ class SignerSessionResource extends AbstractResource
      *
      * The signer's "who am I". The `has_signature` / `has_initial` flags tell you whether
      * they still need to draw one before signing — see {@see self::uploadSignature()}.
+     * `verification_method` is this signature request's method (`Email`, `Whatsapp`,
+     * `DigitalCertificate` or `IdDocumentFaceMatchBasic`). This call works before
+     * verification, so the signing page can pick its first step.
      *
      * Request (query string): `signer-access-code`.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
      * [
-     *     'resource' => 'signer',
      *     'id' => 'signer-id',
      *     'full_name' => 'John Signer',
      *     'email' => 'person@example.com',
      *     'whatsapp_phone_number' => '+5548999990000',
+     *     'government_id' => null,
      *     'has_accepted_terms' => false,
      *     'has_signature' => true,
      *     'has_initial' => false,
      *     'is_signature_reusable' => false,
+     *     'verification_method' => 'Email',
      * ]
      * ```
      *
@@ -67,23 +76,30 @@ class SignerSessionResource extends AbstractResource
      * Accept terms of use.
      * `PUT /signers/accept-terms`
      *
-     * A prerequisite for signing: until this is called, `has_accepted_terms` on
-     * {@see self::self()} stays false and the signing routes refuse. Record it once per
-     * signer, not per document. Email/WhatsApp verification must succeed first.
+     * Records acceptance on the signer, not per document; `has_accepted_terms` on
+     * {@see self::self()} then reads true. {@see self::confirmData()} with
+     * `has_accepted_terms: true` records it too. The API requires accepted terms before
+     * viewing, signing or declining only for `DigitalCertificate` signers (`400`
+     * `TermsNotAccepted`). Before this call, Email/WhatsApp signers must have verified their
+     * code, identity-check signers must have passed the check, and `DigitalCertificate`
+     * signers must have confirmed their data.
      *
      * Request: no body; the credential travels as the `signer-access-code` query parameter.
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return):
      * ```php
      * [
-     *     'status' => 200,
-     *     'message' => '',
+     *     'full_name' => 'John Signer',
+     *     'email' => 'person@example.com',
+     *     'has_accepted_terms' => true,
      * ]
      * ```
      *
      * @return array<array-key, mixed>
      * @throws ValidationException when the access code is blank
-     * @throws \Assinafy\SDK\Exceptions\ApiException 401 when the access code is wrong
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 while a verification or data
+     *     confirmation step is pending; 401 when the access code is wrong; 410 once the
+     *     signer's access closed
      */
     public function acceptTerms(#[\SensitiveParameter] string $accessCode): array
     {
@@ -112,17 +128,18 @@ class SignerSessionResource extends AbstractResource
      * ['verification-code' => '482913']
      * ```
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Five wrong codes within 15 minutes of the first lock the request until those 15
+     * minutes end; every attempt then returns `429`, the right code included.
+     *
+     * Example response (SDK return; the API sends an empty `data` list):
      * ```php
-     * [
-     *     'status' => 200,
-     *     'message' => '',
-     * ]
+     * []
      * ```
      *
      * @return array<array-key, mixed>
      * @throws ValidationException when the access code is blank
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 on a wrong or expired code
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 on a wrong code; 410 once the signer's
+     *     access closed; 429 while wrong codes lock the request
      */
     public function verifyCode(
         #[\SensitiveParameter] string $accessCode,
@@ -156,21 +173,14 @@ class SignerSessionResource extends AbstractResource
      * ]
      * ```
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return; the API sends an empty `data` list):
      * ```php
-     * [
-     *     'resource' => 'signer',
-     *     'id' => 'signer-id',
-     *     'full_name' => 'Jane Doe',
-     *     'email' => 'jane@example.com',
-     *     'whatsapp_phone_number' => '+5548999990000',
-     *     'has_accepted_terms' => true,
-     * ]
+     * []
      * ```
      *
      * @param array<string, mixed> $data subset of { email, whatsapp_phone_number,
      *     has_accepted_terms }
-     * @return array<string, mixed> the confirmed signer data
+     * @return array<string, mixed> an empty array on success
      * @throws ValidationException when the document ID or access code is blank
      */
     public function confirmData(
@@ -210,12 +220,9 @@ class SignerSessionResource extends AbstractResource
      * Request (query string): `type=signature|initial`, `signer-access-code`, and `reuse`
      * when supplied. Body: the raw image bytes.
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return; the API sends an empty `data` list):
      * ```php
-     * [
-     *     'status' => 200,
-     *     'message' => '',
-     * ]
+     * []
      * ```
      *
      * @param string    $type      {@see self::TYPE_SIGNATURE} or {@see self::TYPE_INITIAL}
@@ -303,25 +310,29 @@ class SignerSessionResource extends AbstractResource
      * The signer's view of what they have been asked to sign. Requires the access code and
      * a completed {@see self::verifyCode()}. The response mirrors the document shape, plus
      * the signer's `current_signer` and the assignment `items` they must complete — those
-     * `items[].id` values are the `itemId`s {@see self::sign()} expects. Other participants
-     * have masked contact/identity fields; only this signer's items are returned, without signing_urls.
+     * `items[].id` values are the `itemId`s {@see self::sign()} expects. The assignment carries
+     * only this signer's items and omits the other signers, `signing_urls`, the copy receivers
+     * and the signing `summary`. `current_signer.completed` says whether this signer has signed;
+     * `certified_copy` says whether {@see self::sendCertifiedCopy()} is available. Marks the
+     * document as viewed.
      *
      * Request: no body; query ['signer-access-code' => '<code>', 'has_accepted_terms' => true,
      * 'document_id' => 'second-document-id', 'expand' => 'envelope']; all but the code are optional.
      * With an envelope code, document_id selects another member assigned to this signer and carries
      * email/WhatsApp verification there once. Other codes ignore document_id. Workspace credentials
      * are not sent. expand=envelope adds ['id' => 'envelope-id', 'name' => 'Agreement'] to the response
-     * below, or null outside an envelope. Closed codes return reduced metadata; expansion still works.
+     * below, or null outside an envelope. A closed code returns only `id`, `name`, `status`,
+     * `current_signer`, `certified_copy` and `is_signer_access_closed: true`; expansion still works.
      *
      * DigitalCertificate signers must first call {@see self::confirmData()} with
      * `has_accepted_terms: true` before opening the document — the query flag here alone
-     * is too late, and the API answers 400 while that gate is unmet. A 409 means the
-     * document is still being prepared; retry with backoff.
+     * is too late, and the API answers 400 while that gate is unmet. A 409 `DocumentNotReady`
+     * means the document is still being prepared (retry with backoff); a 409 `DocumentClosed`
+     * means it was declined, cancelled, expired or failed (do not retry).
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
      * [
-     *     'resource' => 'document',
      *     'id' => 'document-id',
      *     'account_id' => 'account-id',
      *     'template_id' => null,
@@ -332,45 +343,48 @@ class SignerSessionResource extends AbstractResource
      *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'has_contract' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/document-id',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
      *     'created_at' => '2026-09-01T12:00:00Z',
      *     'updated_at' => '2026-09-01T12:00:00Z',
+     *     'pages' => [
+     *         [
+     *             'id' => 'page-id',
+     *             'number' => 1,
+     *             'height' => 1651,
+     *             'width' => 1275,
+     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *         ],
+     *     ],
+     *     'current_signer' => [
+     *         'id' => 'signer-id',
+     *         'full_name' => 'Example Signer',
+     *         'email' => 'person@example.com',
+     *         'whatsapp_phone_number' => null,
+     *         'government_id' => null,
+     *         'has_accepted_terms' => false,
+     *         'verification_method' => 'Email',
+     *         'notification_methods' => ['Email'],
+     *         'completed' => false,
+     *     ],
+     *     'is_signer_access_closed' => false,
+     *     'certified_copy' => [
+     *         'available' => false,
+     *         'notification_method' => 'Email',
+     *         'resends_left' => null,
+     *     ],
      *     'assignment' => [
      *         'id' => 'assignment-id',
+     *         'document_id' => 'document-id',
+     *         'created_at' => '2026-09-01T12:00:00Z',
      *         'sender_email' => 'person@example.com',
      *         'method' => 'collect',
      *         'expires_at' => null,
      *         'message' => null,
-     *         'signers' => [
-     *             [
-     *                 'id' => 'signer-id',
-     *                 'full_name' => 'Example Signer',
-     *                 'email' => 'person@example.com',
-     *                 'whatsapp_phone_number' => null,
-     *                 'government_id' => null,
-     *                 'has_accepted_terms' => false,
-     *                 'completed' => false,
-     *                 'notification_history' => [
-     *                     [
-     *                         'event' => 'signature_request',
-     *                         'status' => 'sent',
-     *                         'error_code' => null,
-     *                         'error_message' => null,
-     *                         'sent_at' => '2026-09-01T12:00:00Z',
-     *                         'failed_at' => null,
-     *                     ],
-     *                 ],
-     *                 'verification_method' => 'Email',
-     *                 'notification_methods' => ['Email'],
-     *                 'step' => 1,
-     *                 'notified' => true,
-     *             ],
-     *         ],
-     *         'copy_receivers' => [],
      *         'items' => [
      *             [
      *                 'id' => 'assignment-item-id',
@@ -412,30 +426,6 @@ class SignerSessionResource extends AbstractResource
      *                 'completed' => false,
      *             ],
      *         ],
-     *         'summary' => [
-     *             'signer_count' => 1,
-     *             'completed_count' => 0,
-     *             'signers' => [
-     *                 [
-     *                     'id' => 'signer-id',
-     *                     'full_name' => 'Example Signer',
-     *                     'email' => 'person@example.com',
-     *                     'whatsapp_phone_number' => null,
-     *                     'government_id' => null,
-     *                     'has_accepted_terms' => false,
-     *                     'completed' => false,
-     *                 ],
-     *             ],
-     *         ],
-     *     ],
-     *     'pages' => [
-     *         [
-     *             'id' => 'page-id',
-     *             'number' => 1,
-     *             'height' => 1651,
-     *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
-     *         ],
      *     ],
      * ]
      * ```
@@ -446,9 +436,9 @@ class SignerSessionResource extends AbstractResource
      * @param string|null $expand envelope to include envelope identity
      * @return array<string, mixed>
      * @throws ValidationException when the access code or supplied document ID is blank
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the confirm-data gate is unmet;
-     *     401 before the code is verified; 409 while the document is still being prepared
-     *     (retry with backoff)
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the confirm-data gate is unmet or
+     *     the code or identity check is not done; 401 when the access code is wrong; 409 while
+     *     the document is being prepared or once it closed
      */
     public function currentDocument(
         #[\SensitiveParameter] string $accessCode,
@@ -503,13 +493,61 @@ class SignerSessionResource extends AbstractResource
      * ]
      * ```
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return; optional fields depend on state). The assignment as the
+     * signer's document list shows it: no `signing_urls`, only this signer's `items`, and the
+     * other parties' `email`, `whatsapp_phone_number` and `government_id` null, with empty
+     * `notification_history`:
      * ```php
-     * []
+     * [
+     *     'resource' => 'assignment',
+     *     'id' => 'assignment-id',
+     *     'document_id' => 'document-id',
+     *     'created_at' => '2026-09-01T12:00:00Z',
+     *     'sender_email' => 'person@example.com',
+     *     'method' => 'collect',
+     *     'expires_at' => null,
+     *     'message' => null,
+     *     'signers' => [
+     *         [
+     *             'id' => 'signer-id', 'full_name' => 'Example Signer',
+     *             'email' => 'signer@example.com', 'whatsapp_phone_number' => null,
+     *             'government_id' => null, 'has_accepted_terms' => true, 'completed' => true,
+     *             'notification_history' => [], 'verification_method' => 'Email',
+     *             'notification_methods' => ['Email'], 'step' => 1, 'notified' => true,
+     *             'identity_verification_status' => null,
+     *         ],
+     *         [
+     *             'id' => 'other-signer-id', 'full_name' => 'Other Signer',
+     *             'email' => null, 'whatsapp_phone_number' => null, 'government_id' => null,
+     *             'has_accepted_terms' => false, 'completed' => false,
+     *             'notification_history' => [], 'verification_method' => 'Email',
+     *             'notification_methods' => ['Email'], 'step' => 1, 'notified' => true,
+     *             'identity_verification_status' => null,
+     *         ],
+     *     ],
+     *     'copy_receivers' => [],
+     *     'items' => [
+     *         // this signer's items, shaped as in currentDocument(), now with 'completed' => true
+     *     ],
+     *     'summary' => [
+     *         'signer_count' => 2,
+     *         'completed_count' => 1,
+     *         'signers' => [
+     *             ['id' => 'signer-id', 'full_name' => 'Example Signer',
+     *              'email' => 'signer@example.com', 'whatsapp_phone_number' => null,
+     *              'government_id' => null, 'has_accepted_terms' => true, 'completed' => true],
+     *             ['id' => 'other-signer-id', 'full_name' => 'Other Signer', 'email' => null,
+     *              'whatsapp_phone_number' => null, 'government_id' => null,
+     *              'has_accepted_terms' => false, 'completed' => false],
+     *         ],
+     *     ],
+     * ]
      * ```
      *
-     * When this signer is the last one outstanding, the document moves to `ready` and
-     * certification begins.
+     * Signing again after this signer has signed changes nothing and returns the current
+     * assignment. When this signer is the last one outstanding, the document moves to
+     * `certificating` (or `pending_identity_review` while an identity check awaits the
+     * workspace's review) and then becomes `certificated`.
      *
      * @param array<int, array{itemId: string, fieldId: string, pageId: string, value: string}> $fields
      *     empty for a virtual assignment, which carries no collect fields

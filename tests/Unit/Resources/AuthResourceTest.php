@@ -85,23 +85,6 @@ final class AuthResourceTest extends TestCase
         $this->auth->login('not-an-email', 'password');
     }
 
-    public function testApiKeyLifecycleUsesBearerHeader(): void
-    {
-        $this->http->queueJson(201, ['api_key' => 'k']);
-        $this->auth->generateApiKey('TOKEN', 'pw');
-        $call = $this->http->lastCall();
-        $this->assertSame('users/api-keys', $call['uri']);
-        $this->assertSame(['Authorization' => 'Bearer TOKEN'], $call['headers']);
-
-        $this->http->queueJson(200, ['api_key' => 'k***']);
-        $this->auth->getApiKey('TOKEN');
-        $this->assertSame('GET', $this->http->lastCall()['method']);
-
-        $this->http->queueJson(200, []);
-        $this->auth->deleteApiKey('TOKEN');
-        $this->assertSame('DELETE', $this->http->lastCall()['method']);
-    }
-
     public function testChangePassword(): void
     {
         $this->http->queueJson(200, []);
@@ -118,20 +101,8 @@ final class AuthResourceTest extends TestCase
         $this->assertSame(['Authorization' => 'Bearer TOKEN'], $call['headers']);
     }
 
-    public function testApiKeyLifecycleCanUseConfiguredApiKeyWithoutBearerArgument(): void
+    public function testChangePasswordCanUseTheConfiguredCredential(): void
     {
-        $this->http->queueJson(200, ['api_key' => 'new-key']);
-        $this->auth->generateApiKey(null, 'password');
-        $this->assertSame([], $this->http->lastCall()['headers']);
-
-        $this->http->queueJson(200, ['api_key' => 'masked']);
-        $this->auth->getApiKey();
-        $this->assertSame([], $this->http->lastCall()['headers']);
-
-        $this->http->queueJson(200, []);
-        $this->auth->deleteApiKey();
-        $this->assertSame([], $this->http->lastCall()['headers']);
-
         $this->http->queueJson(200, ['email' => 'a@example.com']);
         $this->auth->changePassword(null, 'a@example.com', 'old', 'new');
         $this->assertSame([], $this->http->lastCall()['headers']);
@@ -156,12 +127,6 @@ final class AuthResourceTest extends TestCase
     {
         $this->expectException(ValidationException::class);
         $this->auth->login('a@example.com', '');
-    }
-
-    public function testGenerateApiKeyRejectsAnEmptyPassword(): void
-    {
-        $this->expectException(ValidationException::class);
-        $this->auth->generateApiKey('TOKEN', ' ');
     }
 
     public function testResetPasswordValidatesLocally(): void

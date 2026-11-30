@@ -950,7 +950,7 @@ final class LiveApiTest extends TestCase
     private function isOptionalEnvelopePlanRestriction(ApiException $error): bool
     {
         return $error->getStatusCode() === 403
-            && ($error->getResponseData()['code'] ?? null) === 'PlanRestricted'
+            && $error->getErrorCode() === 'PlanRestricted'
             && getenv('ASSINAFY_REQUIRE_PLAN_FEATURES') !== '1';
     }
 
@@ -981,7 +981,7 @@ final class LiveApiTest extends TestCase
             }
             $this->assertSame($status, $exception->getStatusCode());
             if ($code !== null) {
-                $this->assertSame($code, $exception->getResponseData()['code'] ?? null);
+                $this->assertSame($code, $exception->getErrorCode());
             }
         }
     }
@@ -1100,13 +1100,6 @@ final class LiveApiTest extends TestCase
         $this->assertSame($signer['id'], $assignment['items'][0]['signer']['id']);
         $this->assertSame($signatureFields[0]['id'], $assignment['items'][0]['field']['id']);
         $this->assertFalse($assignment['items'][0]['completed']);
-    }
-
-    public function testApiKeyMetadataCanBeReadWithoutRotation(): void
-    {
-        $key = $this->client->auth()->getApiKey();
-        $this->assertArrayHasKey('api_key', $key);
-        $this->assertIsString($key['api_key']);
     }
 
     /** Exercises the high-level workflow and sends assignment/access-token emails. */

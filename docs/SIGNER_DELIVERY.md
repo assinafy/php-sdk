@@ -103,9 +103,8 @@ $result = [
 
 ## Signer capacity on the certificate
 
-The following workspace methods are published by the
-[staging API](https://api.angry-pisco.stage.assinafy.com.br/v1/docs); the selected deployment must
-support them. They do not use a signer access code.
+The following workspace methods are part of the production API contract at
+[api.assinafy.com.br/v1/docs](https://api.assinafy.com.br/v1/docs). They do not use a signer access code.
 
 Pass `sign_as` in each signer to `assignments()->create()`, `estimateCost()` or `schedule()`, or
 in the signer options of `uploadAndRequestSignatures()`. For example:
@@ -197,7 +196,7 @@ $estimate = $client->envelopes()->estimateResendCost('envelope-id', 'signer-id')
 // SDK response:
 $estimate = [
     'total' => 0,
-    'breakdown' => [['code' => 'Email', 'name' => 'Email', 'cost' => 0]],
+    'breakdown' => [['code' => 'NotificationEmailResend', 'name' => 'Email Notification Resend', 'cost' => 0]],
     'credit_balance' => 20,
     'has_sufficient_credits' => true,
 ];
@@ -205,4 +204,6 @@ $estimate = [
 
 The estimate prices one reminder for the whole envelope and neither sends nor charges. It does
 not check cooldown or eligibility; `resend()` can still refuse. Use returned prices for paid
-channels. Document and envelope reminders share the two-minute cooldown and ten-per-day limit.
+channels; a WhatsApp reminder appears as `NotificationWhatsappResend`. `credit_balance` is null
+when the workspace's credits are not limited. Document and envelope reminders share the two-minute
+cooldown and ten-per-day limit.

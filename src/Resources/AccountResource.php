@@ -100,9 +100,15 @@ class AccountResource extends AbstractResource
      *     'notification_sender_type' => 'User',
      *     'roles' => ['owner'],
      *     'is_delete_allowed' => true,
+     *     'limits' => ['webhook_endpoints' => 1],
      *     'created_at' => '2026-08-28T15:13:43Z',
      * ]
      * ```
+     *
+     * `limits` is returned only by this call, not by list, create or update:
+     * `webhook_endpoints` is `1`, or `3` with the Multiple Webhooks feature.
+     * `signing_features` appears only with `get('signing_features')`; the expanded response
+     * is shown in docs/WORKSPACE.md.
      *
      * @return array<string, mixed>
      */
@@ -260,7 +266,9 @@ class AccountResource extends AbstractResource
      * Create a new account (workspace).
      * `POST /accounts`
      *
-     * Not account-scoped — callable before an account ID exists.
+     * Not account-scoped — callable before an account ID exists. Additional workspaces
+     * require ownership of a workspace with an active paid subscription or an active user
+     * contract.
      *
      * Request body:
      * ```
@@ -288,6 +296,8 @@ class AccountResource extends AbstractResource
      * @param string|null $notificationSenderType one of the `NOTIFICATION_SENDER_*` constants
      * @return array<string, mixed> the created account
      * @throws ValidationException on an empty name or unknown sender type
+     * @throws \Assinafy\SDK\Exceptions\ApiException 403 with code `FreeWorkspaceLimit` when the
+     *     owner has reached the free workspace limit
      */
     public function create(
         string $name,
@@ -406,6 +416,8 @@ class AccountResource extends AbstractResource
      *
      * @param bool $force cancel an active paid subscription instead of refusing to delete
      * @return array<string, mixed> the raw envelope
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 with `restrictions` as shown above;
+     *     403 for an OAuth application token, a deactivated membership or the caller's role
      */
     public function delete(bool $force = false): array
     {
@@ -437,6 +449,10 @@ class AccountResource extends AbstractResource
      * ]
      * ```
      *
+     * The colors are always 6-digit hex strings without `#` (the platform default when the
+     * account set none). `logo` is the absolute URL of
+     * `/v1/accounts/{account_id}/logo`, or `null` when the account has no logo.
+     *
      * @return array<string, mixed>
      */
     public function theme(): array
@@ -450,12 +466,13 @@ class AccountResource extends AbstractResource
      * Return the configured account's document-funnel KPI series.
      * `GET /accounts/{account_id}/stats`
      *
-     * Monthly mode returns the latest 12 months. Daily mode requires `$month`
-     * in `YYYY-MM` form and returns every day in that month. Both series are
-     * zero-filled by the API, so there are no gaps to interpolate.
+     * Monthly mode returns the latest 12 months, most recent first. Daily mode requires
+     * `$month` in `YYYY-MM` form and returns every day in that month. Both series are
+     * zero-filled by the API, so there are no gaps to interpolate. OAuth requires
+     * `account:read`.
      *
-     * Request (query string): `granularity=monthly|daily`, plus `month=YYYY-MM` which is
-     * required for `daily` and optional for `monthly`.
+     * Request (query string): `granularity=monthly|daily`, plus `month=YYYY-MM`, which is
+     * required for `daily` and ignored by the API for `monthly`.
      *
      * Signature requests carry two independent breakdowns of the same total: the
      * `*_notification_*` counters split them by the channel the signer was notified
@@ -463,14 +480,15 @@ class AccountResource extends AbstractResource
      *
      * Example query (no request body):
      * ```php
-     * ['granularity' => 'monthly', 'month' => '2026-09']
+     * ['granularity' => 'daily', 'month' => '2026-09']
      * ```
      *
-     * Example response (SDK return; optional fields depend on state):
+     * Example response (SDK return; one row per day, `period` is `YYYY-MM-DD` — `YYYY-MM`
+     * in monthly mode):
      * ```php
      * [
      *     [
-     *         'period' => '2026-09',
+     *         'period' => '2026-09-01',
      *         'documents_uploaded' => 0,
      *         'documents_sent' => 0,
      *         'signature_requests' => 0,
@@ -492,6 +510,7 @@ class AccountResource extends AbstractResource
      *
      * @throws ValidationException on an unknown granularity, or on
      *     `daily` without a `YYYY-MM` month
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 on an invalid month
      * @return array<int, array{period: string, documents_uploaded: int, documents_sent: int,
      *     signature_requests: int, signature_requests_notification_email: int,
      *     signature_requests_notification_whatsapp: int,

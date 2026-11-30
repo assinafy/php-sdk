@@ -103,8 +103,9 @@ $verification = $public->documents()->verify((string) getenv('ASSINAFY_DOCUMENT_
 `waitUntilReady()` aguarda preparação, não assinaturas. Guarde cada ID criado; o helper
 `uploadAndRequestSignatures()` compõe as etapas iniciais, mas não desfaz mutações remotas após falha.
 Use `resetExpiration(..., null)` para remover o prazo. Reenvios devem ser estimados com
-`estimateResendCost()`. Artefatos disponíveis: `original`, `certificated`, `certificate-page`,
-`pades` e `bundle`.
+`estimateResendCost()`. `documents()->cancel()` encerra uma solicitação em assinatura e mantém o
+documento, seus arquivos e histórico; `delete()` cancela e depois exclui. Artefatos disponíveis:
+`original`, `certificated`, `certificate-page`, `pades` e `bundle`.
 
 ## Verificação, notificação e assinatura
 
@@ -170,8 +171,9 @@ tokens, não renova automaticamente e não valida OIDC/JWT. O fluxo completo est
 
 Recursos individuais normalmente retornam `data` sem envelope. Listas paginadas mantêm `data` e
 adicionam `pagination` a partir de `X-Pagination-*`; binários retornam `string` de bytes.
-Trate `ValidationException`, `ApiException` e `NetworkException`. Em 429, consulte `getRetryAfter()`
-e `getRateLimit()`; o SDK não repete chamadas automaticamente.
+Trate `ValidationException`, `ApiException` e `NetworkException`. Decida por
+`ApiException::getErrorCode()` (`PlanRestricted`, `DocumentClosed`, …), não pela mensagem. Em 429,
+consulte `getRetryAfter()` e `getRateLimit()`; o SDK não repete chamadas automaticamente.
 
 ```bash
 composer install
@@ -181,7 +183,7 @@ ASSINAFY_INTEGRATION=1 composer test:integration -- --filter OAuth
 
 Testes unitários não usam rede. Integração completa exige credenciais de sandbox, conta descartável
 para operações destrutivas e caixas controladas para entrega/OTP; o runner recusa produção por padrão.
-GitLab CI é canônico e o espelho GitHub executa apenas verificações offline. Consulte
+O GitHub Actions executa apenas verificações offline. Consulte
 [ARCHITECTURE.md](ARCHITECTURE.md), [UPGRADING.md](UPGRADING.md) e [CHANGELOG.md](CHANGELOG.md).
 
 Licença [MIT](LICENSE).

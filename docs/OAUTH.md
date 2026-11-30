@@ -20,8 +20,9 @@ renew anything automatically — those belong to your application, and this guid
 Two hosts are involved on purpose. The browser-facing consent page lives on the authorization
 server `https://auth.assinafy.com.br`; token, revocation and userinfo live on the API under `/v1`.
 OAuth is deployed to production and sandbox; the sandbox authorization server is
-`https://auth-sandbox.assinafy.com.br`. Read the issuer from the environment's discovery
-documents instead of hardcoding either host.
+`https://auth-sandbox.assinafy.com.br`. The SDK defaults to the authorization server of the
+configured environment, and the environment's discovery documents confirm it, so neither host
+needs to be hardcoded.
 
 ```php
 <?php
@@ -89,20 +90,17 @@ $resource = $oauth->protectedResourceMetadata();
 //     'bearer_methods_supported' => ['header'],
 // ]
 
-$expectedIssuer = $baseUrl === Configuration::SANDBOX_BASE_URL
-    ? 'https://auth-sandbox.assinafy.com.br'
-    : OAuthResource::DEFAULT_ISSUER;
-if (($resource['authorization_servers'][0] ?? null) !== $expectedIssuer) {
-    throw new RuntimeException('Unexpected OAuth authorization server');
-}
-$server = $oauth->authorizationServerMetadata($expectedIssuer);
-if (($server['issuer'] ?? null) !== $expectedIssuer) {
+// Without an argument, the configured environment's authorization server is read.
+$server = $oauth->authorizationServerMetadata();
+$expectedIssuer = $resource['authorization_servers'][0] ?? null;
+if (!is_string($expectedIssuer) || ($server['issuer'] ?? null) !== $expectedIssuer) {
     throw new RuntimeException('Unexpected OAuth issuer');
 }
 // [
 //     'issuer' => 'https://auth.assinafy.com.br',
 //     'authorization_endpoint' => 'https://auth.assinafy.com.br/oauth/authorize',
 //     'token_endpoint' => 'https://api.assinafy.com.br/v1/oauth/token',
+//     'introspection_endpoint' => 'https://api.assinafy.com.br/v1/oauth/introspect',
 //     'revocation_endpoint' => 'https://api.assinafy.com.br/v1/oauth/revoke',
 //     'userinfo_endpoint' => 'https://api.assinafy.com.br/v1/oauth/userinfo',
 //     'jwks_uri' => 'https://auth.assinafy.com.br/.well-known/jwks.json',
@@ -111,9 +109,12 @@ if (($server['issuer'] ?? null) !== $expectedIssuer) {
 //         'account:read', 'webhooks:write', 'openid', 'profile', 'email', 'offline_access',
 //     ],
 //     'response_types_supported' => ['code'],
-//     'grant_types_supported' => ['authorization_code', 'refresh_token'],
+//     'grant_types_supported' => [
+//         'authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:token-exchange',
+//     ],
 //     'code_challenge_methods_supported' => ['S256'],
 //     'token_endpoint_auth_methods_supported' => ['client_secret_post', 'none'],
+//     'introspection_endpoint_auth_methods_supported' => ['client_secret_post'],
 //     'authorization_response_iss_parameter_supported' => true,
 //     'client_id_metadata_document_supported' => true,
 // ]
@@ -121,11 +122,15 @@ if (($server['issuer'] ?? null) !== $expectedIssuer) {
 
 `scopes_supported` on the protected resource omits `offline_access` on purpose: asking for a
 refresh token is a client concern, not something the API is protected by. The authorization
-server's own list includes it.
+server's own list includes it. The introspection endpoint and the token-exchange grant serve
+internal service clients — an ordinary client authenticating there gets `invalid_client` — so the
+SDK exposes neither.
 
-Validate the returned `issuer` against the one you expect before sending a secret to any endpoint
-it names, and do not mix a sandbox resource URL with production authorization. The SDK falls back
-to `OAuthResource::DEFAULT_ISSUER` when you pass nothing.
+Validate the returned `issuer` against the one discovery names before sending a secret to any
+endpoint it names, and do not mix a sandbox resource URL with production authorization. When you
+pass no issuer, `authorizationServerMetadata()` and `startAuthorization()` use
+`OAuthResource::SANDBOX_ISSUER` on a client built with `Configuration::SANDBOX_BASE_URL` and
+`OAuthResource::DEFAULT_ISSUER` otherwise; pass the issuer explicitly for any other deployment.
 
 ## Permissions (scopes)
 
@@ -135,8 +140,8 @@ to `OAuthResource::DEFAULT_ISSUER` when you pass nothing.
 | `SCOPE_DOCUMENTS_WRITE` | `documents:write` | Create documents, send them for signature, and update, renew, or terminate contract terms |
 | `SCOPE_TEMPLATES_READ` | `templates:read` | Read templates |
 | `SCOPE_TEMPLATES_WRITE` | `templates:write` | Create and change templates |
-| `SCOPE_ACCOUNT_READ` | `account:read` | Read the workspace profile, theme, logo and webhook endpoints/subscription |
-| `SCOPE_WEBHOOKS_WRITE` | `webhooks:write` | Create, update and delete webhook endpoints, rotate signing secrets, and configure/deactivate the legacy subscription |
+| `SCOPE_ACCOUNT_READ` | `account:read` | Read the workspace's profile, theme and logo, its document KPIs (stats), its webhook subscription and endpoints, and which signing features it can use |
+| `SCOPE_WEBHOOKS_WRITE` | `webhooks:write` | Change the workspace's webhook subscription (delivery URL, events, contact email), deactivate it, manage webhook endpoints, get a new signing secret for one (by turning signing on or rotating it), and re-send a delivery (Retry Webhook Dispatch) |
 | `SCOPE_OPENID` | `openid` | Receive an `id_token` identifying the user |
 | `SCOPE_PROFILE` | `profile` | Read the user's name |
 | `SCOPE_EMAIL` | `email` | Read the user's email and whether it is verified |
@@ -187,10 +192,12 @@ navigation — never an AJAX call. A `nonce` is generated only when `openid` is 
 because nothing else echoes one back.
 
 The `options` argument overrides `state`, `code_verifier`, `nonce`, `issuer`,
-`authorization_endpoint` and `resource`; every one has a correct default. Supply your own only
-when your framework owns that material. Preserve the discovered `issuer` exactly. Scope entries
-follow the RFC 6749 token grammar: visible ASCII except double quote and backslash, with no spaces
-or control characters. New server-defined scope tokens remain accepted.
+`authorization_endpoint` and `resource`. `issuer` defaults to the configured environment's
+authorization server, `authorization_endpoint` to `{issuer}/oauth/authorize` and `resource` to the
+API origin; the others are generated. Supply your own only when your framework owns that material.
+Preserve the discovered `issuer` exactly. Each scope must match the RFC 6749 scope-token grammar:
+visible ASCII except double quote and backslash, so spaces, control characters and non-ASCII
+characters are rejected. New server-defined scope tokens remain accepted.
 
 If `client_id` or `redirect_uri` is wrong the user is **not** sent back to you — the authorization
 server shows an error on its own page, because redirecting to an unverified address would be

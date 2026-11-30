@@ -24,8 +24,10 @@ class SignerDocumentResource extends AbstractResource
      * Get the document tied to the signer's access code, with the signer's assignment items.
      * `GET /signers/{signer_id}/document?signer-access-code={code}`
      *
-     * Returns the full document record, including the assignment `items` the signer must
-     * complete and the page list. Useful right after the signer opens the link, to show
+     * Returns the document record with `current_signer`, `is_signer_access_closed`,
+     * `certified_copy` and the assignment, without the page list. The assignment carries only
+     * this signer's `items` and omits the other signers, `signing_urls`, the copy receivers and
+     * the signing `summary`. Useful right after the signer opens the link, to show
      * which document is about to be signed before asking them to verify their code. Does
      * not require the signer to have verified or confirmed their data yet — that is what
      * distinguishes it from {@see SignerSessionResource::currentDocument()}, which needs a
@@ -41,7 +43,6 @@ class SignerDocumentResource extends AbstractResource
      * Example response (SDK return; optional fields depend on state):
      * ```php
      * [
-     *     'resource' => 'document',
      *     'id' => 'document-id',
      *     'account_id' => 'account-id',
      *     'template_id' => null,
@@ -52,45 +53,39 @@ class SignerDocumentResource extends AbstractResource
      *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'has_contract' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/document-id',
+     *     'verification_code' => null,
+     *     'verification_url' => null,
      *     'decline_reason' => null,
      *     'declined_by' => null,
      *     'tags' => [],
      *     'created_at' => '2026-09-01T12:00:00Z',
      *     'updated_at' => '2026-09-01T12:00:00Z',
+     *     'current_signer' => [
+     *         'id' => 'signer-id',
+     *         'full_name' => 'Example Signer',
+     *         'email' => 'person@example.com',
+     *         'whatsapp_phone_number' => null,
+     *         'government_id' => null,
+     *         'has_accepted_terms' => false,
+     *         'verification_method' => 'Email',
+     *         'notification_methods' => ['Email'],
+     *         'completed' => false,
+     *     ],
+     *     'is_signer_access_closed' => false,
+     *     'certified_copy' => [
+     *         'available' => false,
+     *         'notification_method' => 'Email',
+     *         'resends_left' => null,
+     *     ],
      *     'assignment' => [
      *         'id' => 'assignment-id',
+     *         'document_id' => 'document-id',
+     *         'created_at' => '2026-09-01T12:00:00Z',
      *         'sender_email' => 'person@example.com',
      *         'method' => 'collect',
      *         'expires_at' => null,
      *         'message' => null,
-     *         'signers' => [
-     *             [
-     *                 'id' => 'signer-id',
-     *                 'full_name' => 'Example Signer',
-     *                 'email' => 'person@example.com',
-     *                 'whatsapp_phone_number' => null,
-     *                 'government_id' => null,
-     *                 'has_accepted_terms' => false,
-     *                 'completed' => false,
-     *                 'notification_history' => [
-     *                     [
-     *                         'event' => 'signature_request',
-     *                         'status' => 'sent',
-     *                         'error_code' => null,
-     *                         'error_message' => null,
-     *                         'sent_at' => '2026-09-01T12:00:00Z',
-     *                         'failed_at' => null,
-     *                     ],
-     *                 ],
-     *                 'verification_method' => 'Email',
-     *                 'notification_methods' => ['Email'],
-     *                 'step' => 1,
-     *                 'notified' => true,
-     *             ],
-     *         ],
-     *         'copy_receivers' => [],
      *         'items' => [
      *             [
      *                 'id' => 'assignment-item-id',
@@ -132,36 +127,6 @@ class SignerDocumentResource extends AbstractResource
      *                 'completed' => false,
      *             ],
      *         ],
-     *         'summary' => [
-     *             'signer_count' => 1,
-     *             'completed_count' => 0,
-     *             'signers' => [
-     *                 [
-     *                     'id' => 'signer-id',
-     *                     'full_name' => 'Example Signer',
-     *                     'email' => 'person@example.com',
-     *                     'whatsapp_phone_number' => null,
-     *                     'government_id' => null,
-     *                     'has_accepted_terms' => false,
-     *                     'completed' => false,
-     *                 ],
-     *             ],
-     *         ],
-     *         'signing_urls' => [
-     *             [
-     *                 'signer_id' => 'signer-id',
-     *                 'url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token?email=signer%40example.com',
-     *             ],
-     *         ],
-     *     ],
-     *     'pages' => [
-     *         [
-     *             'id' => 'page-id',
-     *             'number' => 1,
-     *             'height' => 1651,
-     *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
-     *         ],
      *     ],
      * ]
      * ```
@@ -200,11 +165,16 @@ class SignerDocumentResource extends AbstractResource
      * for a "my documents" inbox. Combine with {@see self::signMultiple()} to let a signer
      * clear several at once.
      *
-     * Request (query string): `page`, `per-page`, and `signer-access-code`.
+     * Request (query string): `page`, `per-page`, optional `envelope_id`, and
+     * `signer-access-code`. `envelope_id` keeps only the members of that envelope. With the
+     * access code, only documents whose signing step has been reached are listed (for an
+     * envelope code, only that envelope's documents), and each assignment omits
+     * `signing_urls`, keeps only this signer's `items`, and shows the other parties with
+     * `email`, `whatsapp_phone_number` and `government_id` null.
      *
      * Example query (no request body):
      * ```php
-     * ['page' => 1, 'per-page' => 20, 'signer-access-code' => '<access-code>']
+     * ['page' => 1, 'per-page' => 20, 'envelope_id' => 'envelope-id', 'signer-access-code' => '<access-code>']
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -224,8 +194,7 @@ class SignerDocumentResource extends AbstractResource
      *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
      *             ],
      *             'is_closed' => false,
-     *             'has_contract' => false,
-     *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/document-id',
      *             'decline_reason' => null,
      *             'declined_by' => null,
      *             'tags' => [],
@@ -253,7 +222,7 @@ class SignerDocumentResource extends AbstractResource
      * ```
      *
      * @param string                $accessCode signer access code
-     * @param array<string, scalar> $filters optional `page` and `per-page`
+     * @param array<string, scalar> $filters optional `page`, `per-page` and `envelope_id`
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      * @throws ValidationException when `page`/`per-page` are not integers or the access code
@@ -276,7 +245,8 @@ class SignerDocumentResource extends AbstractResource
      * workspace credentials instead of a signer access code. The signer must belong to the
      * configured workspace.
      *
-     * Request: no body; query `['page' => 1, 'per-page' => 20]`.
+     * Request: no body; query `['page' => 1, 'per-page' => 20, 'envelope_id' => 'envelope-id']`;
+     * `envelope_id` is optional.
      * ```php
      * $result = $client->signerDocuments()->listAsWorkspace('signer-id', ['per-page' => 20]);
      * // Complete SDK response when this signer has no documents:
@@ -285,11 +255,12 @@ class SignerDocumentResource extends AbstractResource
      *     'pagination' => ['current_page' => 1, 'page_count' => 0, 'per_page' => 20, 'total_count' => 0],
      * ]
      * ```
-     * Non-empty `data` contains the complete document arrays shown in {@see self::list()}.
+     * Non-empty `data` contains the document arrays shown in {@see self::list()}, with the
+     * workspace's `tags` and the complete assignment.
      * OAuth requires `documents:read`.
      *
      * @param string $signerId the workspace signer ID
-     * @param array<string, scalar> $filters optional `page` and `per-page`
+     * @param array<string, scalar> $filters optional `page`, `per-page` and `envelope_id`
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      * @throws ValidationException when `page`/`per-page` are not integers, or the client was
@@ -323,26 +294,19 @@ class SignerDocumentResource extends AbstractResource
      * ```php
      * [
      *     [
-     *         'resource' => 'document',
      *         'id' => 'document-id',
      *         'account_id' => 'account-id',
      *         'template_id' => null,
      *         'name' => 'document.pdf',
-     *         'status' => 'metadata_ready',
+     *         'status' => 'pending_signature',
      *         'artifacts' => [
-     *             'original' => 'https://api.assinafy.com.br/v1/documents/doc1/download/original',
+     *             'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
      *         ],
      *         'is_closed' => false,
-     *         'has_contract' => false,
-     *         'signing_url' => 'https://api.assinafy.com.br/v1/sign/document-id',
+     *         'signing_url' => 'https://app.assinafy.com.br/sign/document-id',
      *         'decline_reason' => null,
      *         'declined_by' => null,
-     *         'tags' => [
-     *             [
-     *                 'id' => 'document-id',
-     *                 'name' => 'Example',
-     *             ],
-     *         ],
+     *         'tags' => [],
      *         'created_at' => '2026-06-03T03:54:16Z',
      *         'updated_at' => '2026-06-03T03:54:16Z',
      *     ],
@@ -384,7 +348,8 @@ class SignerDocumentResource extends AbstractResource
      * // Complete SDK response when there are no matches:
      * []
      * ```
-     * Matching document arrays have the shape shown in {@see self::search()}.
+     * Matching document arrays have the shape shown in {@see self::search()}, with the
+     * workspace's `tags`.
      * OAuth requires `documents:read`.
      *
      * @param string $signerId the workspace signer ID
@@ -497,31 +462,29 @@ class SignerDocumentResource extends AbstractResource
     }
 
     /**
-     * Download one of the signer's document artifacts (raw binary body).
+     * Download the original file of one of the signer's documents (raw binary body).
      * `GET /signers/{signer_id}/documents/{document_id}/download/{artifact_name}?signer-access-code={code}`
      *
-     * The signer-authenticated counterpart to {@see DocumentResource::download()}: same
-     * artifacts, but reachable with a `signer-access-code` instead of a workspace API key.
-     * This is how a signer keeps a copy of what they signed.
-     *
-     * Defaults to `original`, unlike {@see DocumentResource::download()} which defaults to
-     * `certificated` — a signer usually wants the copy before certification completes.
+     * The signer-authenticated counterpart to {@see DocumentResource::download()}, reachable
+     * with a `signer-access-code` instead of a workspace credential. Only `original` is
+     * served on this route; the signed copy reaches the signer by e-mail or WhatsApp — see
+     * {@see SignerSessionResource::sendCertifiedCopy()} and {@see self::downloadFromToken()}.
      *
      * Request (query string): `signer-access-code`. The artifact is a path segment.
      *
-     * Response: the raw bytes (`application/pdf`, or `application/zip` for `bundle`) —
-     * **not** the JSON envelope:
+     * Response: the raw bytes (`application/pdf`) — **not** the JSON envelope:
      * ```php
      * file_put_contents('my-copy.pdf', $client->signerDocuments()->download(
-     *     $signerId, $documentId, $accessCode, DocumentResource::ARTIFACT_CERTIFICATED,
+     *     $signerId, $documentId, $accessCode,
      * ));
      * ```
      *
-     * @param string $artifact one of the {@see DocumentResource} `ARTIFACT_*` constants
+     * @param string $artifact {@see DocumentResource::ARTIFACT_ORIGINAL}, the only value served
      * @return string raw file bytes
-     * @throws ValidationException on an unknown artifact, a blank identifier, or a blank
+     * @throws ValidationException on any other artifact, a blank identifier, or a blank
      *     access code
-     * @throws \Assinafy\SDK\Exceptions\ApiException 404 when the artifact is not ready yet
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 before the signer's step starts;
+     *     404 for an unknown document; 410 once the signer's access closed
      */
     public function download(
         string $signerId,
@@ -529,7 +492,11 @@ class SignerDocumentResource extends AbstractResource
         #[\SensitiveParameter] string $accessCode,
         string $artifact = DocumentResource::ARTIFACT_ORIGINAL
     ): string {
-        DocumentResource::assertArtifact($artifact);
+        if ($artifact !== DocumentResource::ARTIFACT_ORIGINAL) {
+            throw new ValidationException('Signers can download only the original artifact', [
+                'artifact' => $artifact,
+            ]);
+        }
         $signerId = $this->pathSegment($signerId, 'signer ID');
         $documentId = $this->pathSegment($documentId, 'document ID');
         $artifact = $this->pathSegment($artifact, 'artifact');

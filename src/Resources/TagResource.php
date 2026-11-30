@@ -21,13 +21,14 @@ class TagResource extends AbstractResource
      * List the workspace's tags, ordered alphabetically by name.
      * `GET /accounts/{account_id}/tags`
      *
-     * This endpoint is not paginated; the full tag list is returned as a flat array.
+     * The API pages this list (at most 50 per page); the SDK requests every page and
+     * returns the complete tag list as a flat array.
      *
-     * Request (query string): `search`, sent only when supplied and non-empty.
+     * Request (query string): `page`, `per-page` and, when supplied and non-empty, `search`.
      *
      * Example query (no request body):
      * ```php
-     * ['search' => 'contracts']
+     * ['page' => 1, 'per-page' => 50, 'search' => 'contracts']
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -49,14 +50,16 @@ class TagResource extends AbstractResource
      */
     public function list(?string $search = null): array
     {
-        $params = [];
-        if ($search !== null && $search !== '') {
-            $params['search'] = $search;
-        }
+        $filters = $search !== null && $search !== '' ? ['search' => $search] : [];
+        $tags = [];
+        $page = 1;
+        do {
+            $response = $this->httpClient->get($this->accountPath('tags'), $this->paginationQuery($page, 50, $filters));
+            $tags = array_merge($tags, array_values($this->extractData($response->getData() ?? [])));
+            $pageCount = $this->withPagination($response)['pagination']['page_count'] ?? 1;
+        } while ($page++ < $pageCount);
 
-        $response = $this->httpClient->get($this->accountPath('tags'), $params);
-
-        return $this->extractData($response->getData() ?? []);
+        return $tags;
     }
 
     /**
@@ -208,7 +211,8 @@ class TagResource extends AbstractResource
             throw new ValidationException('Tag name cannot be empty', ['name' => $name]);
         }
 
-        if (mb_strlen($name) > 64) {
+        // The API trims and collapses whitespace before applying its 64-character limit.
+        if (mb_strlen(preg_replace('/\s+/u', ' ', trim($name)) ?? $name) > 64) {
             throw new ValidationException('Tag name cannot exceed 64 characters', ['name' => $name]);
         }
     }

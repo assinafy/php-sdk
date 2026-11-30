@@ -1,8 +1,35 @@
 # Upgrading
 
-Install a published 2.x release with `composer require assinafy/php-sdk:^2.10`. Remove obsolete
+Install a published release with `composer require assinafy/php-sdk:^3.0`. Remove obsolete
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
+
+## Upgrading to 3.0.0
+
+Update the constraint to `^3.0`. `auth()->generateApiKey()`, `getApiKey()` and `deleteApiKey()`
+are removed: create, inspect and revoke API keys in the Assinafy app and load the key from your
+secret store. Every other public method keeps its signature; `documents()->cancel()`,
+`ApiException::getErrorCode()` and four webhook event constants are additions. Review these
+behaviour changes:
+
+- `signerDocuments()->download()` throws `ValidationException` for any artifact other than
+  `original`. Signers receive the signed copy by e-mail or WhatsApp; use
+  `signerSession()->sendCertifiedCopy()` and `signerDocuments()->downloadFromToken()`.
+- `contracts()->renew()` requires the current `term` or a new `end_date` before sending.
+- Assignment creation, estimates and schedules refuse `embedded: true` with `DigitalCertificate` or
+  `IdDocumentFaceMatchBasic`, and estimates require a certificate signer alone in its step.
+- `fields()->validate()` and `validateMultiple()` with a signer access code authenticate as the
+  signer and no longer send the workspace credential.
+- `tags()->list()` may send one request per page and returns the complete list.
+- `oauth()->revoke()` returns `[]` when the API answers with an empty success envelope, as it
+  already did for an empty body.
+- OAuth on a client configured with `Configuration::SANDBOX_BASE_URL` defaults the issuer to
+  `https://auth-sandbox.assinafy.com.br`. Stored production transactions are unaffected.
+- Uploads accept `.doc`, `.docx` and `.odt` as well as `.pdf`.
+- Replace `DocumentResource::STATUS_READY` checks with `STATUS_CERTIFICATED`, and branch on
+  `ApiException::getErrorCode()` rather than on error messages.
+
+The SDK User-Agent is `Assinafy-PHP-SDK/v3.0.0`.
 
 ## Upgrading to 2.10.0
 
@@ -224,13 +251,12 @@ environment files, and installed dependencies.
 
 No resource method was removed. Marketplace OAuth integration uses the existing public HTTP
 transport and `forBearer()`; see [docs/OAUTH.md](docs/OAUTH.md) for the full lifecycle.
-GitHub CI does not run sandbox tests. Live tests remain explicit local commands and an optional
-protected GitLab job.
+GitHub CI does not run sandbox tests. Live tests remain explicit local commands.
 
-## Runtime and transport requirements for 2.x
+## Runtime and transport requirements
 
 Use PHP 8.2 or later with `json`, `mbstring`, Composer 2 and valid TLS trust roots. The supported
-matrix covers PHP 8.2–8.5. Guzzle `^7.15.2 || ^8.0.2` is a runtime dependency.
+matrix covers PHP 8.2–8.6. Guzzle `^7.17.0 || ^8.6.0` is a runtime dependency.
 
 Remote base URLs require HTTPS. Only `localhost`, `*.localhost`, `127.0.0.1`, and `::1` allow HTTP
 for local development. Base URLs cannot contain credentials, queries or fragments. Timeouts must
@@ -276,10 +302,9 @@ or OAuth access token to `accounts()->list($token)`, then construct
 configured API key or global Bearer credential. An unauthenticated public client must receive an
 explicit token for protected bootstrap operations.
 
-`generateApiKey(null, $password)`, `getApiKey()`, `deleteApiKey()` and
-`changePassword(null, $email, $currentPassword, $newPassword)` use configured authentication.
-Credential rotation/deletion should target a disposable user during testing. Do not log token or
-password responses. Legacy social URL builders are separate from marketplace OAuth authorization.
+`changePassword(null, $email, $currentPassword, $newPassword)` uses configured authentication;
+API keys are managed in the Assinafy app. Password changes should target a disposable user during
+testing. Do not log token or password responses. Legacy social URL builders are separate from marketplace OAuth authorization.
 
 ## Webhook handling
 

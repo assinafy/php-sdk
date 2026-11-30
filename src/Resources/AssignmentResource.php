@@ -43,7 +43,11 @@ class AssignmentResource extends AbstractResource
      * completes the signature, so {@see SignerSessionResource::sign()} cannot finish it.
      */
     public const VERIFICATION_DIGITAL_CERTIFICATE = 'DigitalCertificate';
-    /** Government-ID photos, face matching and liveness; needs the account feature and a valid signer CPF. */
+    /**
+     * Government-ID photos, face matching and liveness; needs the account feature and a valid signer CPF.
+     * Charged a plan-dependent price per signer, on top of its notification, under the
+     * `VerificationIdDocumentFaceMatchBasic` breakdown code.
+     */
     public const VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC = 'IdDocumentFaceMatchBasic';
 
     public const IDENTITY_REVIEW_APPROVED = 'Approved';
@@ -219,26 +223,32 @@ class AssignmentResource extends AbstractResource
      *     'signing_urls' => [
      *         [
      *             'signer_id' => 'signer-id',
-     *             'url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token?email=signer%40example.com',
+     *             'url' => 'https://app-sandbox.assinafy.com.br/sign/document-id?email=person%40example.com',
+     *             'embedded' => false,
      *         ],
      *     ],
      * ]
      * ```
      *
-     * The `signing_urls` entries are what you hand to each signer. They do **not** contain
-     * the signer access code — that is delivered separately by the notification channel.
+     * `signing_urls` has one entry per signer whose step has started. With Email notification,
+     * `url` opens a page where the signer asks for the invitation again by email; it does **not**
+     * contain the signer access code, which the notification delivers separately. `url` is null
+     * for a signer notified only by WhatsApp and for an embedded signer (`embedded: true`), who
+     * signs through an embed session instead.
      *
      * @param array<int, string|array<string, mixed>> $signers
      *     Either a list of signer IDs (strings) or a list of `{ id, verification_method?,
      *     notification_methods?, embedded?, sign_as?, step? }` objects. String IDs are normalized to `{ id }`.
+     *     An embedded signer supports Email or Whatsapp verification only.
      * @param array<string, mixed> $options
      *     Optional keys: `entries` (required for collect), `message`, `expires_at`, `copy_receivers`,
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
      * @return array<string, mixed> the created assignment
      * @throws ValidationException on an unknown method, an empty signer list, a `collect`
-     *     assignment without entries, a malformed `expires_at`, non-contiguous steps, or a
-     *     digital-certificate signer sharing a step with another signer, or a
-     *     digital-certificate signer on a non-virtual assignment
+     *     assignment without entries, a malformed `expires_at`, non-contiguous steps, a
+     *     digital-certificate signer sharing a step with another signer, a digital-certificate
+     *     signer on a non-virtual assignment, or an embedded signer with DigitalCertificate or
+     *     IdDocumentFaceMatchBasic verification
      */
     public function create(
         string $documentId,
@@ -259,15 +269,18 @@ class AssignmentResource extends AbstractResource
      * `GET /assignments`
      *
      * Despite living outside `/accounts/{account_id}`, this endpoint still needs an account
-     * context, which it takes as an `accountId` query parameter. That parameter is NOT in the
-     * published OpenAPI spec (which documents only `page` and `per-page`), but the API answers
-     * `400 "Um contexto de conta é necessário e não foi fornecido."` without it. The SDK sends
+     * context: the `accountId` query parameter, required unless the request uses an OAuth token
+     * (which names its own workspace). Without either the API answers 400. The SDK always sends
      * it from {@see \Assinafy\SDK\Configuration}. Note the camelCase spelling — `account-id`
-     * and `account_id` are both rejected.
+     * and `account_id` are not recognized.
      *
-     * Example query (no request body):
+     * Results are oldest first. Pass `sort` through `$filters`: `created_at` (default),
+     * `expires_at` or `id`, prefixed with `-` for descending (`-created_at` is newest first);
+     * unknown values are ignored. Responses: 200; 400, 401, 403, 404, 500.
+     *
+     * Example query for `list(1, 20, ['sort' => '-created_at'])` (no request body):
      * ```php
-     * ['page' => 1, 'per-page' => 20, 'accountId' => 'account-id']
+     * ['page' => 1, 'per-page' => 20, 'sort' => '-created_at', 'accountId' => 'account-id']
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -357,7 +370,8 @@ class AssignmentResource extends AbstractResource
      *             'signing_urls' => [
      *                 [
      *                     'signer_id' => 'signer-id',
-     *                     'url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token?email=signer%40example.com',
+     *                     'url' => 'https://app-sandbox.assinafy.com.br/sign/document-id?email=person%40example.com',
+     *                     'embedded' => false,
      *                 ],
      *             ],
      *         ],
@@ -430,10 +444,11 @@ class AssignmentResource extends AbstractResource
      * @param array<int, string|array<string, mixed>> $signers signer IDs or objects; entries
      *     may omit `id` and carry only `verification_method` / `notification_methods`
      * @param array<string, mixed> $options
-     *     Optional keys: `entries` (required for collect), `message`, `expires_at`, `copy_receivers`,
-     *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
+     *     Optional key: `entries` (required for collect). Other create() options do not change the estimate.
      * @return array<string, mixed>
-     * @throws ValidationException when a DigitalCertificate signer is used with a non-virtual method
+     * @throws ValidationException when a DigitalCertificate signer is used with a non-virtual method or
+     *     shares its signing step (signers without `step` share one), or an embedded signer uses
+     *     DigitalCertificate or IdDocumentFaceMatchBasic verification
      */
     public function estimateCost(
         string $documentId,
@@ -524,11 +539,11 @@ class AssignmentResource extends AbstractResource
      * ]
      * ```
      *
-     * Breakdown items may also carry `quantity` and `unit_cost` (per the published
-     * `CostEstimateBreakdownItem`); use returned prices for the workspace plan.
-     *
-     * The live-verified resend response uses `total` and `has_sufficient_credits`;
-     * the published `CostEstimate` schema describes assignment creation instead.
+     * Returns the `ResendCostEstimate` shape: `total`, `breakdown` items with `code`, `name` and
+     * `cost`, `credit_balance` (null when the account's credits are not limited) and
+     * `has_sufficient_credits`. Use returned prices for the workspace plan. The estimate does not
+     * check whether the resend would be accepted now: resend() still answers 400 past the
+     * document's deadline or for a signer reminded too recently or too often.
      *
      * @return array<string, mixed>
      * @throws ValidationException when any identifier is empty
@@ -647,7 +662,8 @@ class AssignmentResource extends AbstractResource
      *     'signing_urls' => [
      *         [
      *             'signer_id' => 'signer-id',
-     *             'url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token?email=signer%40example.com',
+     *             'url' => 'https://app-sandbox.assinafy.com.br/sign/document-id?email=person%40example.com',
+     *             'embedded' => false,
      *         ],
      *     ],
      * ]
@@ -678,8 +694,9 @@ class AssignmentResource extends AbstractResource
      * header/body/buttons exactly as the signer sees them.
      * `GET /documents/{document_id}/assignments/{assignment_id}/whatsapp-notifications`
      *
-     * Useful for supporting a signer who says the message never arrived: `status` shows how
-     * far the delivery got. Returns an empty array for assignments notified only by email.
+     * Useful for supporting a signer who says the message never arrived;
+     * {@see self::notificationHistory()} shows how far each delivery got. Returns an empty
+     * array for assignments notified only by email.
      *
      * Request: no parameters.
      *
@@ -687,7 +704,7 @@ class AssignmentResource extends AbstractResource
      * ```php
      * [
      *     [
-     *         'sent_at' => 1710000000,
+     *         'sent_at' => '2026-07-07T12:00:00Z',
      *         'header' => 'Documento para assinatura: Contrato de Servico',
      *         'body' => 'example',
      *         'buttons' => [
@@ -719,8 +736,8 @@ class AssignmentResource extends AbstractResource
      * Read a signer's identity-document verification as the workspace reviewer.
      * `GET /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification`
      *
-     * Authentication: configured API key or workspace Bearer token. Request: the three IDs
-     * in the path; no query or body. Requires an identity verification for this assignment.
+     * Authentication: configured API key, workspace Bearer token or OAuth `documents:read`.
+     * Request: the three IDs in the path; no query or body. Requires an identity verification for this assignment.
      * An InReview signer may continue signing; certification waits for the account's decision.
      * Provider-approved verifications may have no evidence here; read their activity instead.
      *
@@ -759,7 +776,8 @@ class AssignmentResource extends AbstractResource
      * Download one identity-review evidence image or PDF as raw bytes.
      * `GET /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/images/{name}`
      *
-     * Authentication: configured API key or workspace Bearer token. No query or body.
+     * Authentication: configured API key or workspace Bearer token; third-party OAuth applications
+     * get 403 whatever their scopes. No query or body.
      * Requires an InReview verification and a name from its images list. Evidence is fetched
      * from the provider, never stored by Assinafy, and unavailable after the review is decided.
      * The response is image/jpeg, image/png or application/pdf, with Cache-Control: no-store.
@@ -774,7 +792,8 @@ class AssignmentResource extends AbstractResource
      * @param string $name document_front, document_back, document_pdf or face, from the review's images
      * @return string the image or PDF bytes
      * @throws ValidationException when an ID is empty or the image name is unknown
-     * @throws \Assinafy\SDK\Exceptions\ApiException 404 when the image or open review is unavailable
+     * @throws \Assinafy\SDK\Exceptions\ApiException 403 for a third-party OAuth application;
+     *     404 when the image or open review is unavailable
      */
     public function identityVerificationImage(
         string $documentId,
@@ -795,10 +814,11 @@ class AssignmentResource extends AbstractResource
      * Approve or reject an InReview identity verification.
      * `POST /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/identity-verification/review`
      *
-     * Authentication: configured API key or workspace Bearer token. The document must be
-     * pending_signature or pending_identity_review. Approval releases certification once all
-     * signers have signed and all reviews are approved. Rejection cancels the document and
-     * notifies signers and copy receivers; the note is never shown to them. The decision and
+     * Authentication: configured API key or workspace Bearer token; third-party OAuth applications
+     * get 403 whatever their scopes. The document must be pending_signature or pending_identity_review.
+     * Approval releases certification once all signers have signed and all reviews are approved.
+     * Rejection cancels the document and notifies signers and copy receivers; the note is never
+     * shown to them. The decision and
      * note are sent to the provider and recorded in activity. Evidence images then become unavailable.
      *
      * Request body: ['decision' => 'Approved', 'note' => 'Checked by reviewer']; note is optional.
@@ -822,7 +842,8 @@ class AssignmentResource extends AbstractResource
      * @param string|null $note optional reviewer note, at most 2000 characters
      * @return array<string, mixed> the unwrapped SignerIdentityReview after the decision
      * @throws ValidationException on an empty ID, invalid decision or oversized note
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the review/document is not open; 404 when missing
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the review/document is not open; 403 for a
+     *     third-party OAuth application; 404 when missing
      */
     public function reviewIdentityVerification(
         string $documentId,
@@ -858,7 +879,7 @@ class AssignmentResource extends AbstractResource
      * 'send_at' => '2027-01-02T12:00:00Z', 'expires_at' => '2027-01-03T12:00:00Z'].
      * Response: ['resource' => 'scheduled_send', 'id' => 'send-id', 'type' => 'assignment',
      * 'document_ids' => ['document-id'], 'status' => 'pending', 'send_at' => '2027-01-02T12:00:00Z',
-     * 'assignment_id' => null, 'envelope_id' => null, 'failure_reason' => null,
+     * 'next_attempt_at' => null, 'assignment_id' => null, 'envelope_id' => null, 'failure_reason' => null,
      * 'created_at' => '2027-01-01T12:00:00Z', 'processed_at' => null].
      * The server requires send_at 1 hour–90 days ahead and expiration at least 2 hours later.
      * It rechecks permissions, features and balance when sending. See docs/SCHEDULED_SENDS.md.
@@ -976,6 +997,20 @@ class AssignmentResource extends AbstractResource
     }
 
     /**
+     * Apply create()'s signer rules locally without a request. The upload workflow calls it
+     * before uploading so malformed signer options cannot leave an orphan document.
+     *
+     * @internal
+     * @param array<int, mixed> $signers
+     * @throws ValidationException on the first invalid entry
+     */
+    public function validateSigners(#[\SensitiveParameter] array $signers): void
+    {
+        $this->assertSigners($signers);
+        $this->normalizeSigners($signers);
+    }
+
+    /**
      * @param array<int, mixed> $signers
      */
     private function assertSigners(array $signers): void
@@ -1085,6 +1120,15 @@ class AssignmentResource extends AbstractResource
                     if (!in_array($signer['embedded'], [null, true, false, 1, 0], true)) {
                         throw new ValidationException('Embedded must be a boolean, 1, 0 or null');
                     }
+                    if (
+                        in_array($signer['embedded'], [true, 1], true)
+                        && in_array($entry['verification_method'] ?? null, [
+                            self::VERIFICATION_DIGITAL_CERTIFICATE,
+                            self::VERIFICATION_ID_DOCUMENT_FACE_MATCH_BASIC,
+                        ], true)
+                    ) {
+                        throw new ValidationException('Embedded signing supports only Email and Whatsapp verification');
+                    }
                     $entry['embedded'] = $signer['embedded'];
                 }
 
@@ -1101,9 +1145,7 @@ class AssignmentResource extends AbstractResource
         }
 
         $this->assertSequentialSteps($normalized);
-        if ($requireId) {
-            $this->assertDigitalCertificateSteps($normalized);
-        }
+        $this->assertDigitalCertificateSteps($normalized);
 
         return $normalized;
     }

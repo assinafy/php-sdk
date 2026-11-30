@@ -52,7 +52,7 @@ $whatsappNumber = SignerResource::normalizePhoneNumber('+55 (48) 99999-0000');
 
 ## Upload and request signatures
 
-The convenience workflow validates signer descriptions, uploads the PDF, waits for document metadata by default, reuses an exact email match when one exists, creates missing signers, and creates a virtual assignment.
+The convenience workflow validates signer descriptions, uploads the file (PDF, DOC, DOCX or ODT up to 25 MB; the API converts Word and OpenDocument files to PDF), waits for document metadata by default, reuses an exact email match when one exists, creates missing signers, and creates a virtual assignment.
 
 ```php
 $result = $client->uploadAndRequestSignatures(
@@ -73,15 +73,15 @@ $signerId = $result['signer_ids'][0];
 ```
 
 The helper accepts existing signer IDs as strings and accepts `verification_method`,
-`notification_methods`, and `step` in signer arrays. An ordinary assignment allows zero or one
+`notification_methods`, `embedded`, `sign_as`, and `step` in signer arrays. An ordinary assignment allows zero or one
 notification method. For Email/WhatsApp verification, a non-empty notification must match; when
 only one is supplied, the API infers the other, and omitting both defaults to Email.
 DigitalCertificate is exempt from channel equality. The API accepts an explicit empty
 notification list, which the SDK forwards unchanged.
 An exact email match is reused without applying the supplied name or phone; update and verify the
-stored signer first if WhatsApp is required. For DigitalCertificate, supply an existing signer ID
-after setting its `government_id`; the helper deliberately does not resolve certificate signers by
-email. The helper does not accept a `fileName` argument; the uploaded file supplies its name.
+stored signer first if WhatsApp is required. For DigitalCertificate and IdDocumentFaceMatchBasic,
+supply an existing signer ID after setting its `government_id`; the helper deliberately does not
+resolve these signers by email. The helper does not accept a `fileName` argument; the uploaded file supplies its name.
 
 ## Long-form document workflow
 
@@ -115,9 +115,10 @@ $assignment = $client->assignments()->create(
 ```
 
 `waitUntilReady()` returns when document status reaches `metadata_ready`, `pending_signature`,
-`ready`, `certificating`, or `certificated`. It throws for terminal failure/rejection states or
-when the timeout expires. Webhook processing can emit `ready`, which is exposed as
-`DocumentResource::STATUS_READY`.
+`pending_identity_review`, `certificating`, or `certificated`. It throws for terminal
+failure/rejection states or when the timeout expires. `ready` is not a document status:
+`DocumentResource::STATUS_READY` is deprecated, and the `document_ready` webhook event is sent
+once the document is `certificated`.
 
 ## Estimate assignment cost
 
@@ -534,7 +535,6 @@ $bearerClient = AssinafyClient::forBearer(
 
 $authenticatedUser = $bearerClient->users()->get();
 $bearerDocuments = $bearerClient->documents()->list(page: 1, perPage: 20);
-$maskedApiKey = $bearerClient->auth()->getApiKey();
 ```
 
 `users()->get()` normalizes both an `AuthUser` response and the wrapped
@@ -713,30 +713,21 @@ $updatedPreferences = $bearerClient->users()->updateNotificationPreferences([
 // The response is the same complete 13-key boolean map.
 ```
 
-API-key lifecycle and password-change methods accept a nullable per-call token. Pass `null` to
-fall back to the API key or global Bearer token configured on the client; pass `$accessToken`
-when using `forAuth()`:
+API keys are created, read and revoked in the Assinafy app; the SDK only uses them. The password
+change accepts a nullable per-call token. Pass `null` to fall back to the API key or global Bearer
+token configured on the client; pass `$accessToken` when using `forAuth()`:
 
 ```php
-// These mutate credentials. Run them only for a disposable sandbox user.
-$generatedApiKey = $bearerClient->auth()->generateApiKey(
-    null,
-    requiredEnv('ASSINAFY_LOGIN_PASSWORD'),
-);
-
+// This changes a credential. Run it only for a disposable sandbox user.
 $bearerClient->auth()->changePassword(
     null,
     requiredEnv('ASSINAFY_LOGIN_EMAIL'),
     requiredEnv('ASSINAFY_LOGIN_PASSWORD'),
     requiredEnv('ASSINAFY_LOGIN_NEW_PASSWORD'),
 );
-
-$bearerClient->auth()->deleteApiKey();
 ```
 
-Using the credential-mutating methods above requires a disposable user, password control, and—after
-deletion or password change—a recovery plan. The API key and email addresses alone are not
-sufficient authorization to exercise them safely.
+Changing a password requires a disposable user, password control and a recovery plan.
 
 ## Public document send-token
 
@@ -859,7 +850,9 @@ $documentTags = $client->documents()->listTags($documentId);
 ```
 
 Document-tag replace/append requests use names and auto-create missing names. List returns tag
-objects; detach takes a tag ID. Template
+objects; detach takes a tag ID. `tags()->list()` requests every page and returns the complete
+workspace list. With a signer access code, `fields()->validate()` and `validateMultiple()` send
+the code alone, without the workspace credential. Template
 create/get/update/delete and page download are separate runtime-supported compatibility methods
 outside the published OpenAPI path inventory.
 

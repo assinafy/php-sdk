@@ -114,6 +114,26 @@ final class DocumentResourceTest extends TestCase
         }
     }
 
+    public function testUploadAcceptsWordAndOpenDocumentFilesButNotEmptyOnes(): void
+    {
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'asn');
+        $this->assertIsString($temporaryPath);
+        $docx = $temporaryPath . '.DOCX';
+        rename($temporaryPath, $docx);
+
+        try {
+            file_put_contents($docx, "PK\x03\x04 word document");
+            DocumentResource::assertUploadable($docx);
+
+            file_put_contents($docx, '');
+            $this->expectException(ValidationException::class);
+            $this->expectExceptionMessage('File is empty');
+            DocumentResource::assertUploadable($docx);
+        } finally {
+            @unlink($docx);
+        }
+    }
+
     public function testUploadRejectsTextRenamedAsPdf(): void
     {
         $temporaryPath = tempnam(sys_get_temp_dir(), 'asn');
@@ -354,6 +374,22 @@ final class DocumentResourceTest extends TestCase
         $call = $this->http->lastCall();
         $this->assertSame('DELETE', $call['method']);
         $this->assertSame('documents/doc1', $call['uri']);
+    }
+
+    public function testCancelKeepsTheDocumentAndUnwrapsIt(): void
+    {
+        $this->http->queueJson(200, ['id' => 'doc/1', 'status' => DocumentResource::STATUS_REJECTED_BY_USER]);
+
+        $result = $this->documents->cancel('doc/1');
+
+        $call = $this->http->lastCall();
+        $this->assertSame('PUT', $call['method']);
+        $this->assertSame('documents/doc%2F1/cancel', $call['uri']);
+        $this->assertNull($call['body']);
+        $this->assertSame(DocumentResource::STATUS_REJECTED_BY_USER, $result['status']);
+
+        $this->expectException(ValidationException::class);
+        $this->documents->cancel(' ');
     }
 
     public function testCreateFromTemplateAndEstimate(): void

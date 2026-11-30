@@ -9,7 +9,7 @@ use Assinafy\SDK\Exceptions\ValidationException;
 /**
  * Templates resource — every endpoint under `/accounts/{account_id}/templates`.
  *
- * Covers the full template-management surface: create (PDF upload), list, get,
+ * Covers the full template-management surface: create (PDF, DOC, DOCX or ODT upload), list, get,
  * update, delete, the per-page render download, and the `documents`/`estimate-cost`
  * sub-resources used to instantiate documents from a template
  * (see {@see DocumentResource::createFromTemplate()}).
@@ -22,7 +22,7 @@ use Assinafy\SDK\Exceptions\ValidationException;
 class TemplateResource extends AbstractResource
 {
     /**
-     * Create a template by uploading a PDF.
+     * Create a template by uploading a PDF, DOC, DOCX or ODT file.
      * `POST /accounts/{account_id}/templates`
      *
      * The file is uploaded as `multipart/form-data` (same transport as a document
@@ -30,7 +30,7 @@ class TemplateResource extends AbstractResource
      * pages asynchronously, so poll {@see get()} until `status` is `Ready` before
      * downloading pages or creating documents from it.
      *
-     * Request: `multipart/form-data` with the PDF under the field name `file`.
+     * Request: `multipart/form-data` with the file under the field name `file`.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -60,7 +60,7 @@ class TemplateResource extends AbstractResource
      * This route is not part of the published OpenAPI contract but exists on the live API.
      *
      * @throws \Assinafy\SDK\Exceptions\ValidationException when the file is missing,
-     *     not a PDF, or larger than the 25 MB API limit
+     *     not a PDF, DOC, DOCX or ODT file, or larger than the 25 MB API limit
      * @return array<string, mixed> the created template
      */
     public function create(#[\SensitiveParameter] string $filePath): array

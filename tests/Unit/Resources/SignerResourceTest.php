@@ -155,10 +155,20 @@ final class SignerResourceTest extends TestCase
         $this->assertSame($changes, $this->http->lastCall()['body']);
     }
 
-    public function testUpdateRejectsEmptyGovernmentId(): void
+    public function testUpdateSendsEmptyStringsAsClearingNulls(): void
+    {
+        $this->http->queueJson(200, ['id' => 's1']);
+        $this->signers->update('s1', ['email' => '', 'whatsapp_phone_number' => '', 'government_id' => '']);
+        $this->assertSame(
+            ['email' => null, 'whatsapp_phone_number' => null, 'government_id' => null],
+            $this->http->lastCall()['body']
+        );
+    }
+
+    public function testUpdateRejectsBlankGovernmentId(): void
     {
         $this->expectException(ValidationException::class);
-        $this->signers->update('s1', ['government_id' => '']);
+        $this->signers->update('s1', ['government_id' => '   ']);
     }
 
     public function testUpdateRejectsEmptyData(): void

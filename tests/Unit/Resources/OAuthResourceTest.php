@@ -487,6 +487,37 @@ final class OAuthResourceTest extends TestCase
         $this->oauth->revoke('access');
         parse_str($this->http->lastCall()['body'], $withoutHint);
         $this->assertArrayNotHasKey('token_type_hint', $withoutHint);
+
+        $this->http->queueRaw(200, '{"status":200,"message":"","data":[]}');
+        $this->assertSame([], $this->oauth->revoke('access'));
+    }
+
+    public function testSandboxClientDefaultsToTheSandboxIssuer(): void
+    {
+        $sandbox = new OAuthResource(
+            $this->http,
+            Configuration::forPublic(Configuration::SANDBOX_BASE_URL),
+            null,
+            'client-id',
+            null,
+            function (string $origin): HttpClientInterface {
+                $this->discoveryOrigins[] = $origin;
+
+                return $this->discovery;
+            }
+        );
+
+        $transaction = $sandbox->startAuthorization('https://app.example.com/callback', ['documents:read']);
+        $this->assertSame(OAuthResource::SANDBOX_ISSUER, $transaction['issuer']);
+        $this->assertStringStartsWith(OAuthResource::SANDBOX_ISSUER . '/oauth/authorize?', $transaction['authorization_url']);
+        $this->assertSame('https://sandbox.assinafy.com.br', $transaction['resource']);
+
+        $this->discovery->queueRaw(200, '{"issuer":"https://auth-sandbox.assinafy.com.br"}');
+        $sandbox->authorizationServerMetadata();
+        $this->assertSame([OAuthResource::SANDBOX_ISSUER], $this->discoveryOrigins);
+
+        $production = $this->oauth->startAuthorization('https://app.example.com/callback', ['documents:read']);
+        $this->assertSame(OAuthResource::DEFAULT_ISSUER, $production['issuer']);
     }
 
     public function testRevokeRejectsAnUnknownHint(): void

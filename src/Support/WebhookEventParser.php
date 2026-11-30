@@ -116,7 +116,7 @@ class WebhookEventParser
      * [
      *     'id' => 42,
      *     'event' => 'signer_created',
-     *     'message' => 'Signer created',
+     *     'message' => null,
      *     'subject' => ['id' => 'user-id', 'type' => 'User', 'name' => 'Example User'],
      *     'origin' => ['ip' => '203.0.113.10', 'user-agent' => 'Example/1.0'],
      *     'account_id' => 'account-id',

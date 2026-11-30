@@ -501,8 +501,8 @@ class GuzzleHttpClient implements HttpClientInterface
      * Public bootstrap, verification, and signer-code requests must not inherit a
      * workspace credential from a client that is also used for private resources.
      * Explicit per-request headers remain untouched. The signer document list and search
-     * accept either a signer access code or workspace credentials, so they are
-     * credentialless only when the access code is present.
+     * and field-value validation accept either a signer access code or workspace
+     * credentials, so they are credentialless only when the access code is present.
      */
     private static function isCredentiallessRequest(
         string $method,
@@ -562,7 +562,11 @@ class GuzzleHttpClient implements HttpClientInterface
             || preg_match('~^GET signers/[^/]+/documents/[^/]+/download/[^/]+$~', $route) === 1
             || (
                 $hasSignerAccessCode
-                && preg_match('~^GET signers/[^/]+/documents(?:/search)?$~', $route) === 1
+                && preg_match(
+                    '~^(?:GET signers/[^/]+/documents(?:/search)?'
+                    . '|POST accounts/[^/]+/fields/(?:validate-multiple|[^/]+/validate))$~',
+                    $route
+                ) === 1
             );
     }
 

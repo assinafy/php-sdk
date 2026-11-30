@@ -231,10 +231,10 @@ final class SignerDocumentResourceTest extends TestCase
     {
         $this->http->queueRaw(200, '%PDF-1.4 binary');
 
-        $bytes = $this->docs->download('s1', 'd1', 'CODE', DocumentResource::ARTIFACT_CERTIFICATED);
+        $bytes = $this->docs->download('s1', 'd1', 'CODE');
 
         $call = $this->http->lastCall();
-        $this->assertSame('signers/s1/documents/d1/download/certificated', $call['uri']);
+        $this->assertSame('signers/s1/documents/d1/download/original', $call['uri']);
         $this->assertSame(['signer-access-code' => 'CODE'], $call['query']);
         $this->assertStringStartsWith('%PDF', $bytes);
     }
@@ -242,7 +242,7 @@ final class SignerDocumentResourceTest extends TestCase
     public function testDownloadRejectsUnknownArtifact(): void
     {
         $this->expectException(ValidationException::class);
-        $this->docs->download('s1', 'd1', 'CODE', 'nope');
+        $this->docs->download('s1', 'd1', 'CODE', DocumentResource::ARTIFACT_CERTIFICATED);
     }
 
     public function testBlankAccessCodeIsRejectedEverywhere(): void
