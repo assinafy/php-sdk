@@ -34,7 +34,7 @@ composer require assinafy/php-sdk:^3.0
 To install the version described by this documentation:
 
 ```bash
-composer require assinafy/php-sdk:3.0.0
+composer require assinafy/php-sdk:3.0.1
 ```
 
 Each `vMAJOR.MINOR.PATCH` tag also publishes versioned ZIP and tar.gz packages plus SHA-256
@@ -164,7 +164,7 @@ echo "Assinafy SDK configured for {$client->getConfig()->getBaseUrl()}\n";
 
 ## Docker development environment
 
-The included Compose environment runs PHP 8.5 FPM and Nginx:
+The included Compose environment runs PHP 8.6 FPM and Nginx:
 
 ```bash
 export ASSINAFY_DOCKER_UID="$(id -u)"

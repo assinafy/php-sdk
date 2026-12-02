@@ -650,10 +650,16 @@ class AssinafyClient
                     if (!is_string($phone)) {
                         throw new \InvalidArgumentException('Signer phone number must be a string');
                     }
-                    try {
-                        $normalizedPhone = SignerResource::normalizePhoneNumber($phone);
-                    } catch (ValidationException $e) {
-                        throw new \InvalidArgumentException($e->getMessage(), 0, $e);
+                    $normalizedPhone = trim($phone);
+                    if ($normalizedPhone === '') {
+                        throw new \InvalidArgumentException('Signer phone number cannot be empty');
+                    }
+                    if (str_starts_with($normalizedPhone, '+')) {
+                        try {
+                            $normalizedPhone = SignerResource::normalizePhoneNumber($normalizedPhone);
+                        } catch (ValidationException $e) {
+                            throw new \InvalidArgumentException($e->getMessage(), 0, $e);
+                        }
                     }
                 }
 

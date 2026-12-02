@@ -163,6 +163,10 @@ final class GuzzleHttpClientTest extends TestCase
                     'signerSignMultiple' => fn () => $client->signerDocuments()->signMultiple('signer-code', ['d1']),
                     'signerDeclineMultiple' => fn () => $client->signerDocuments()->declineMultiple('signer-code', ['d1'], 'Declined'),
                     'signerDownload' => fn () => $client->signerDocuments()->download('s1', 'd1', 'signer-code'),
+                    'signerGet' => fn () => $client->signerDocuments()->get('d1', 'signer-code'),
+                    'signerOriginal' => fn () => $client->signerDocuments()->downloadOriginal('d1', 'signer-code'),
+                    'signerThumbnail' => fn () => $client->signerDocuments()->downloadThumbnail('d1', 'signer-code'),
+                    'signerPage' => fn () => $client->signerDocuments()->downloadPage('d1', 'p1', 'signer-code'),
                     'validateField' => fn () => $client->fields()->validate('f1', 'Example', 'signer-code'),
                     'validateFields' => fn () => $client->fields()->validateMultiple([
                         ['field_id' => 'f1', 'value' => 'Example'],
@@ -181,17 +185,20 @@ final class GuzzleHttpClientTest extends TestCase
                     if (
                         in_array($name, [
                         'download', 'thumbnail', 'page', 'signedThumbnail', 'signedPage',
-                        'signerImage', 'signerDownload', 'identityEvidence',
+                        'signerImage', 'signerDownload', 'signerOriginal', 'signerThumbnail',
+                        'signerPage', 'identityEvidence',
                         ], true)
                     ) {
-                        $isPdf = in_array($name, ['download', 'signerDownload'], true);
+                        $isPdf = in_array($name, ['download', 'signerDownload', 'signerOriginal'], true);
                         $body = $isPdf ? '%PDF-1.4 binary' : 'image-bytes';
                         $contentType = $isPdf ? 'application/pdf' : 'image/jpeg';
                     }
                     $mock->append(new GuzzleResponse(200, ['Content-Type' => $contentType], $body));
                     $result = $operation();
                     $request = $history[count($history) - 1]['request'];
-                    $public = in_array($name, ['verify', 'publicInfo', 'sendToken'], true)
+                    $public = in_array($name, [
+                        'verify', 'publicInfo', 'sendToken', 'validateField', 'validateFields',
+                    ], true)
                         || str_starts_with($name, 'signer');
                     $this->assertSame(
                         !$public && $mode === 'api_key' ? 'workspace-key' : '',
@@ -384,21 +391,64 @@ final class GuzzleHttpClientTest extends TestCase
         $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
     }
 
-
-    public function testAccountFieldValidationRetainsWorkspaceCredentialWithSignerContext(): void
+    public function testSignerAccessCodeInUriQueryAlsoStripsWorkspaceCredentials(): void
     {
         $client = $this->client([
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+        ]);
+
+        $client->get('signers/s1/documents?signer-access-code=code');
+        $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
+
+        $client->get('signers/s1/documents/search?search=a&signer-access-code=code');
+        $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'));
+    }
+
+
+    public function testSignerDocumentAndFieldValidationRoutesIsolateSignerCredentials(): void
+    {
+        $client = $this->client([
+            new GuzzleResponse(200, [], '{"status":200,"data":{}}'),
+            new GuzzleResponse(200, ['Content-Type' => 'application/pdf'], '%PDF'),
+            new GuzzleResponse(200, ['Content-Type' => 'image/jpeg'], 'thumbnail'),
+            new GuzzleResponse(200, ['Content-Type' => 'image/jpeg'], 'page'),
+            new GuzzleResponse(200, [], '{"status":200,"data":{"success":true}}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
             new GuzzleResponse(200, [], '{"status":200,"data":{"success":true}}'),
         ]);
 
-        $client->post(
-            'accounts/acc/fields/f1/validate',
-            ['value' => 'x'],
-            [],
-            ['signer-access-code' => 'signer-code']
-        );
+        foreach (
+            [
+                ['GET', 'documents/d1'],
+                ['GET', 'documents/d1/download/original'],
+                ['GET', 'documents/d1/thumbnail'],
+                ['GET', 'documents/d1/pages/p1/download'],
+                ['POST', 'accounts/acc/fields/f1/validate'],
+                ['POST', 'accounts/acc/fields/validate-multiple'],
+            ] as [$method, $uri]
+        ) {
+            $method === 'GET'
+                ? $client->get($uri, ['signer-access-code' => 'signer-code'])
+                : $client->post($uri, [], [], ['signer-access-code' => 'signer-code']);
+            $this->assertFalse($this->lastRequest()->hasHeader('X-Api-Key'), $uri);
+            $this->assertFalse($this->lastRequest()->hasHeader('Authorization'), $uri);
+        }
 
+        $client->post('accounts/acc/fields/f1/validate', ['value' => 'x']);
         $this->assertSame('key', $this->lastRequest()->getHeaderLine('X-Api-Key'));
+
+        $history = [];
+        $stack = HandlerStack::create(new MockHandler([
+            new GuzzleResponse(200, [], '{"status":200,"data":{}}'),
+        ]));
+        $stack->push(Middleware::history($history));
+        $config = Configuration::forBearer('bearer', 'acc', 'https://api.example.com/v1');
+        $oauth = new GuzzleHttpClient($config, null, new Client([
+            'base_uri' => $config->getBaseUrl() . '/', 'handler' => $stack,
+        ]));
+        $oauth->get('documents/d1', ['signer-access-code' => 'signer-code']);
+        $this->assertFalse($history[0]['request']->hasHeader('Authorization'));
     }
 
     public function testOAuthTokenRequestsDoNotInheritWorkspaceCredentials(): void
@@ -462,6 +512,34 @@ final class GuzzleHttpClientTest extends TestCase
         $this->assertSame('PATCH', $request->getMethod());
         $this->assertSame('{"name":"new.pdf"}', (string) $request->getBody());
         $this->assertSame('application/json', $request->getHeaderLine('Content-Type'));
+    }
+
+    public function testCallersCannotOverrideRequiredMediaHeaders(): void
+    {
+        $client = $this->client([
+            new GuzzleResponse(200, [], '{"status":200,"data":{}}'),
+            new GuzzleResponse(200, [], '{"access_token":"token"}'),
+        ]);
+
+        $client->post('documents/d1/assignments', [], [
+            'accept' => 'text/plain',
+            'content-type' => 'text/plain',
+        ]);
+        $this->assertSame('application/json', $this->lastRequest()->getHeaderLine('Accept'));
+        $this->assertSame('application/json', $this->lastRequest()->getHeaderLine('Content-Type'));
+
+        $client->postRaw(
+            'oauth/token',
+            'grant_type=refresh_token',
+            'application/x-www-form-urlencoded',
+            [],
+            ['ACCEPT' => 'text/plain', 'CONTENT-TYPE' => 'text/plain']
+        );
+        $this->assertSame('application/json', $this->lastRequest()->getHeaderLine('Accept'));
+        $this->assertSame(
+            'application/x-www-form-urlencoded',
+            $this->lastRequest()->getHeaderLine('Content-Type')
+        );
     }
 
     public function testDeleteSendsNoBodyByDefault(): void
@@ -564,6 +642,16 @@ final class GuzzleHttpClientTest extends TestCase
                 $this->assertStringContainsString('default authentication headers', $e->getMessage());
             }
         }
+    }
+
+    public function testInjectedGuzzleClientMustExposeInspectableConfiguration(): void
+    {
+        $client = $this->createStub(\GuzzleHttp\ClientInterface::class);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('concrete Client instances');
+
+        new GuzzleHttpClient(new Configuration('key', 'acc'), null, $client);
     }
 
     public function testInjectedGuzzleClientMustUseConfiguredBaseUri(): void

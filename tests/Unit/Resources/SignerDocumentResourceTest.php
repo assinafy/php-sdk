@@ -58,6 +58,32 @@ final class SignerDocumentResourceTest extends TestCase
         $this->assertSame(['signer-access-code' => 'CODE', 'expand' => 'envelope'], $this->http->lastCall()['query']);
     }
 
+    public function testSignerCanReadDocumentAndOriginalRenders(): void
+    {
+        $document = ['id' => 'document/id'];
+        $this->http->queueJson(200, $document)
+            ->queueRaw(200, '%PDF')
+            ->queueRaw(200, 'thumbnail')
+            ->queueRaw(200, 'page');
+
+        $this->assertSame($document, $this->docs->get('document/id', 'CODE'));
+        $this->assertSame('documents/document%2Fid', $this->http->lastCall()['uri']);
+        $this->assertSame(['signer-access-code' => 'CODE'], $this->http->lastCall()['query']);
+
+        $this->assertSame('%PDF', $this->docs->downloadOriginal('document/id', 'CODE'));
+        $this->assertSame('documents/document%2Fid/download/original', $this->http->lastCall()['uri']);
+
+        $this->assertSame('thumbnail', $this->docs->downloadThumbnail('document/id', 'CODE'));
+        $this->assertSame('documents/document%2Fid/thumbnail', $this->http->lastCall()['uri']);
+
+        $this->assertSame('page', $this->docs->downloadPage('document/id', 'page/id', 'CODE'));
+        $this->assertSame(
+            'documents/document%2Fid/pages/page%2Fid/download',
+            $this->http->lastCall()['uri']
+        );
+        $this->assertSame(['signer-access-code' => 'CODE'], $this->http->lastCall()['query']);
+    }
+
     public function testSearchFiltersEnvelopeWithEitherAuthenticationMode(): void
     {
         $documents = [['id' => 'd1']];
@@ -250,6 +276,10 @@ final class SignerDocumentResourceTest extends TestCase
         foreach (
             [
                 fn () => $this->docs->current('s1', '  '),
+                fn () => $this->docs->get('d1', ' '),
+                fn () => $this->docs->downloadOriginal('d1', ' '),
+                fn () => $this->docs->downloadThumbnail('d1', ' '),
+                fn () => $this->docs->downloadPage('d1', 'p1', ' '),
                 fn () => $this->docs->list('s1', ' '),
                 fn () => $this->docs->download('s1', 'd1', ''),
                 fn () => $this->docs->search('s1', "\t", 'contract'),

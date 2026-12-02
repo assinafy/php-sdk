@@ -3,6 +3,22 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.0.1] - 2026-12-02
+
+### Added
+
+- Read and download a signer's document, original PDF, thumbnail and page images with a signer access code.
+
+### Fixed
+
+- Keep workspace API keys and OAuth Bearer tokens out of signer-authenticated document and field-validation requests.
+- Accept Brazilian local phone formats for signer create, update and upload workflows while retaining strict E.164 validation for international `+` inputs.
+- Enforce the API's JSON media headers and reject injected HTTP clients whose destination and default authentication cannot be inspected.
+
+### Changed
+
+- Use PHP 8.6 in the maintained Docker development image while retaining PHP 8.2–8.6 library support.
+
 ## [3.0.0] - 2026-11-30
 
 ### Added

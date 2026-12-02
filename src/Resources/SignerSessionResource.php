@@ -724,7 +724,7 @@ class SignerSessionResource extends AbstractResource
      * optional body: ['document_id' => 'document-id'] selects another document of the envelope.
      * Response: ['available' => true, 'notification_method' => 'Email', 'resends_left' => null,
      * 'sent_to' => 's***@example.com']. Sends only to the original signing contact, on its channel.
-     * Email: once per 2 minutes, 10 times per day. Whatsapp: once per request. Links last 30 minutes.
+     * Email: once per 2 minutes, 10 times per 24 hours. Whatsapp: once per request. Links last 30 minutes.
      * @param string $accessCode signer access code
      * @param string|null $documentId another envelope document signed by this signer
      * @return array<string, mixed> delivery result; 409 when unavailable, 429 when limited

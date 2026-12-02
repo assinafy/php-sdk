@@ -1118,6 +1118,7 @@ final class LiveApiTest extends TestCase
             $signer = $this->controlledSigner($recipient, 'SDK notification test');
             $assignmentSigners[] = [
                 'id' => (string) $signer['id'],
+                'sign_as' => 'Witness',
                 'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
                 'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
             ];
@@ -1128,7 +1129,7 @@ final class LiveApiTest extends TestCase
             $result = $this->client->uploadAndRequestSignatures(
                 $pdf,
                 $assignmentSigners,
-                'Assinafy PHP SDK sandbox integration test'
+                'Assinafy PHP SDK integration test'
             );
         } catch (\Throwable $e) {
             try {
@@ -1141,6 +1142,13 @@ final class LiveApiTest extends TestCase
                     $e
                 );
             }
+            if (
+                $e instanceof ApiException
+                && $e->getStatusCode() === 429
+                && $e->getErrorCode() === 'FreePlanEmailLimit'
+            ) {
+                $this->markTestSkipped('Daily signer-email headroom is required for the notification flow');
+            }
             throw $e;
         }
         $documentId = (string) $result['document']['id'];
@@ -1148,9 +1156,230 @@ final class LiveApiTest extends TestCase
         $this->assertSame(array_column($assignmentSigners, 'id'), $result['signer_ids']);
         $this->assertNotEmpty($result['assignment']['signing_urls'] ?? []);
 
+        $capacities = $this->client->assignments()->signerCapacities($documentId);
+        $this->assertSame(array_column($assignmentSigners, 'id'), array_column($capacities, 'signer_id'));
+        $this->assertSame(array_fill(0, count($capacities), 'Witness'), array_column($capacities, 'sign_as'));
+
+        try {
+            $watchers = $this->client->documents()->setWatchers($documentId, array_column($assignmentSigners, 'id'));
+            $this->assertSame(array_column($assignmentSigners, 'id'), array_column($watchers, 'id'));
+            $this->assertSame($watchers, $this->client->documents()->watchers($documentId));
+        } finally {
+            $this->client->documents()->setWatchers($documentId, []);
+        }
+
+        $deadline = time() + 30;
+        do {
+            $history = $this->client->assignments()->notificationHistory($documentId);
+            if ($history !== []) {
+                break;
+            }
+            sleep(2);
+        } while (time() < $deadline);
+        $this->assertSame(array_column($assignmentSigners, 'id'), array_column($history, 'signer_id'));
+
         $publicClient = AssinafyClient::forAuth($this->client->getConfig()->getBaseUrl());
         $tokenResult = $publicClient->documents()->sendToken($documentId, $alternateEmail);
         $this->assertIsArray($tokenResult);
+    }
+
+    public function testScheduledAssignmentCanBeListedAndCancelled(): void
+    {
+        [$email] = $this->notificationEmails();
+        $signer = $this->controlledSigner($email, 'SDK scheduled assignment');
+        $document = $this->client->documents()->upload($this->makePdfFixture());
+        $documentId = (string) $document['id'];
+        $this->createdDocuments[] = $documentId;
+        $this->client->documents()->waitUntilReady($documentId, 60, 2);
+
+        $scheduled = $this->client->assignments()->schedule($documentId, [[
+            'id' => (string) $signer['id'],
+            'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
+            'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
+        ]], time() + 7200);
+        $scheduledId = (string) ($scheduled['id'] ?? '');
+        $this->assertNotSame('', $scheduledId);
+
+        $cancelled = false;
+        try {
+            $listed = $this->client->scheduledSends()->list(1, 20, $documentId);
+            $this->assertContains($scheduledId, array_column($listed['data'] ?? [], 'id'));
+            $result = $this->client->scheduledSends()->cancel($scheduledId);
+            $cancelled = true;
+            $this->assertSame('cancelled', $result['status'] ?? null);
+        } finally {
+            if (!$cancelled) {
+                $this->client->scheduledSends()->cancel($scheduledId);
+            }
+        }
+    }
+
+    public function testScheduledAssignmentCanBeSentOrRemainPendingAfterAPlanLimit(): void
+    {
+        [$email] = $this->notificationEmails();
+        $signer = $this->controlledSigner($email, 'SDK scheduled send');
+        $document = $this->client->documents()->upload($this->makePdfFixture());
+        $documentId = (string) $document['id'];
+        $this->createdDocuments[] = $documentId;
+        $this->client->documents()->waitUntilReady($documentId, 60, 2);
+
+        $scheduled = $this->client->assignments()->schedule($documentId, [[
+            'id' => (string) $signer['id'],
+            'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
+            'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
+        ]], time() + 7200);
+        $scheduledId = (string) ($scheduled['id'] ?? '');
+        $this->assertNotSame('', $scheduledId);
+        $terminal = false;
+
+        try {
+            try {
+                $sent = $this->client->scheduledSends()->sendNow($scheduledId);
+                $terminal = true;
+                $this->assertSame('sent', $sent['status'] ?? null);
+                $this->assertNotSame('', $sent['assignment_id'] ?? '');
+            } catch (ApiException $e) {
+                if ($e->getStatusCode() !== 429 || $e->getErrorCode() !== 'FreePlanEmailLimit') {
+                    throw $e;
+                }
+                $listed = $this->client->scheduledSends()->list(1, 20, $documentId);
+                $matching = array_values(array_filter(
+                    $listed['data'] ?? [],
+                    static fn (array $item): bool => ($item['id'] ?? null) === $scheduledId
+                ));
+                $this->assertSame('pending', $matching[0]['status'] ?? null);
+                $cancelled = $this->client->scheduledSends()->cancel($scheduledId);
+                $terminal = true;
+                $this->assertSame('cancelled', $cancelled['status'] ?? null);
+            }
+        } finally {
+            if (!$terminal) {
+                $this->client->scheduledSends()->cancel($scheduledId);
+            }
+        }
+    }
+
+    public function testScheduledEnvelopeCanBeListedAndCancelled(): void
+    {
+        [$email] = $this->notificationEmails();
+        $signer = $this->controlledSigner($email, 'SDK scheduled envelope');
+        $document = $this->client->documents()->upload($this->makePdfFixture());
+        $documentId = (string) $document['id'];
+        $this->createdDocuments[] = $documentId;
+        $this->client->documents()->waitUntilReady($documentId, 60, 2);
+
+        try {
+            $scheduled = $this->client->envelopes()->schedule([
+                'name' => 'SDK scheduled envelope ' . uniqid(),
+                'signers' => [[
+                    'id' => (string) $signer['id'],
+                    'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
+                    'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
+                ]],
+                'documents' => [[
+                    'id' => $documentId,
+                    'signer_ids' => [(string) $signer['id']],
+                ]],
+            ], time() + 7200);
+        } catch (ApiException $e) {
+            if ($e->getStatusCode() === 403 && getenv('ASSINAFY_REQUIRE_PLAN_FEATURES') !== '1') {
+                $this->markTestSkipped('The configured plan does not include scheduled envelopes');
+            }
+            throw $e;
+        }
+        $scheduledId = (string) ($scheduled['id'] ?? '');
+        $this->assertNotSame('', $scheduledId);
+
+        $cancelled = false;
+        try {
+            $listed = $this->client->scheduledSends()->list(1, 20, $documentId);
+            $this->assertContains($scheduledId, array_column($listed['data'] ?? [], 'id'));
+            $result = $this->client->scheduledSends()->cancel($scheduledId);
+            $cancelled = true;
+            $this->assertSame('cancelled', $result['status'] ?? null);
+        } finally {
+            if (!$cancelled) {
+                $this->client->scheduledSends()->cancel($scheduledId);
+            }
+        }
+    }
+
+    public function testEmbeddedSessionIsSingleUse(): void
+    {
+        if ($this->client->getConfig()->getAccessToken() !== null) {
+            $this->markTestSkipped('Marketplace OAuth cannot administer embedded signing');
+        }
+        [$email] = $this->notificationEmails();
+        $originId = null;
+        $origin = 'https://embed-' . bin2hex(random_bytes(6)) . '.example.com';
+
+        try {
+            $origins = $this->client->accounts()->embedOrigins();
+            if (count($origins) >= 10) {
+                $this->markTestSkipped('All embed-origin slots are occupied');
+            }
+            $createdOrigin = $this->client->accounts()->addEmbedOrigin($origin);
+            $originId = (string) $createdOrigin['id'];
+
+            $updatedOrigin = 'https://embed-updated-' . bin2hex(random_bytes(6)) . '.example.com';
+            $updated = $this->client->accounts()->updateEmbedOrigin($originId, $updatedOrigin);
+            $this->assertSame($updatedOrigin, $updated['origin'] ?? null);
+
+            $signer = $this->controlledSigner($email, 'SDK embedded signer');
+            $document = $this->client->documents()->upload($this->makePdfFixture());
+            $documentId = (string) $document['id'];
+            $this->createdDocuments[] = $documentId;
+            $this->client->documents()->waitUntilReady($documentId, 60, 2);
+            $assignment = $this->client->assignments()->create($documentId, [[
+                'id' => (string) $signer['id'],
+                'embedded' => true,
+                'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
+                'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
+            ]]);
+
+            $session = $this->client->embeddedSigning()->createSession(
+                $documentId,
+                (string) $assignment['id'],
+                (string) $signer['id']
+            );
+            $path = (string) parse_url((string) $session['url'], PHP_URL_PATH);
+            $token = rawurldecode(basename($path));
+            $this->assertNotSame('', $token);
+
+            $public = AssinafyClient::forAuth($this->client->getConfig()->getBaseUrl());
+            $exchange = $public->embeddedSigning()->exchangeSession($token, $updatedOrigin);
+            $this->assertSame($documentId, $exchange['document_id'] ?? null);
+            $this->assertSame($signer['id'], $exchange['signer_id'] ?? null);
+            $accessCode = (string) ($exchange['signer_access_code'] ?? '');
+            $this->assertNotSame('', $accessCode);
+
+            $signerDocument = $public->signerDocuments()->get($documentId, $accessCode);
+            $this->assertSame($documentId, $signerDocument['id'] ?? null);
+            $this->assertStringStartsWith(
+                '%PDF',
+                $public->signerDocuments()->downloadOriginal($documentId, $accessCode)
+            );
+            $this->assertNotSame('', $public->signerDocuments()->downloadThumbnail($documentId, $accessCode));
+            $pageId = $signerDocument['pages'][0]['id'] ?? null;
+            $this->assertIsString($pageId);
+            $this->assertNotSame('', $public->signerDocuments()->downloadPage($documentId, $pageId, $accessCode));
+
+            try {
+                $public->embeddedSigning()->exchangeSession($token, $updatedOrigin);
+                $this->fail('A used embed session token must not be accepted twice');
+            } catch (ApiException $e) {
+                $this->assertSame(410, $e->getStatusCode());
+            }
+        } catch (ApiException $e) {
+            if ($e->getStatusCode() === 403 && getenv('ASSINAFY_REQUIRE_PLAN_FEATURES') !== '1') {
+                $this->markTestSkipped('The configured plan does not include embedded signing');
+            }
+            throw $e;
+        } finally {
+            if ($originId !== null) {
+                $this->client->accounts()->deleteEmbedOrigin($originId);
+            }
+        }
     }
 
     /**
@@ -1188,6 +1417,20 @@ final class LiveApiTest extends TestCase
 
         $sessionDocument = $publicClient->signerSession()->currentDocument($accessCode);
         $this->assertSame($documentId, $sessionDocument['id'] ?? null);
+
+        $signerDocument = $publicClient->signerDocuments()->get($documentId, $accessCode);
+        $this->assertSame($documentId, $signerDocument['id'] ?? null);
+        $this->assertStringStartsWith(
+            '%PDF',
+            $publicClient->signerDocuments()->downloadOriginal($documentId, $accessCode)
+        );
+        $this->assertNotSame(
+            '',
+            $publicClient->signerDocuments()->downloadThumbnail($documentId, $accessCode)
+        );
+        $pageId = $signerDocument['pages'][0]['id'] ?? null;
+        $this->assertIsString($pageId);
+        $this->assertNotSame('', $publicClient->signerDocuments()->downloadPage($documentId, $pageId, $accessCode));
 
         $download = $publicClient->signerDocuments()->download(
             $signerId,
@@ -1562,6 +1805,63 @@ final class LiveApiTest extends TestCase
         $this->assertArrayHasKey('primary_color', $theme);
     }
 
+    public function testWorkspaceUsageNotificationPolicyAndPushPreferences(): void
+    {
+        if ($this->client->getConfig()->getAccessToken() !== null) {
+            $this->markTestSkipped('These workspace-administration reads are unavailable to marketplace OAuth');
+        }
+
+        $usage = $this->client->accounts()->usage();
+        $this->assertArrayHasKey('balances', $usage);
+
+        $policy = $this->client->accounts()->notificationPolicy();
+        $this->assertArrayHasKey('events', $policy);
+        $this->assertArrayHasKey('owners_receive_all', $policy);
+
+        $push = $this->client->users()->pushPreferences();
+        $this->assertSame([], array_values(array_diff(UserResource::PUSH_PREFERENCE_CODES, array_keys($push))));
+        foreach ($push as $enabled) {
+            $this->assertIsBool($enabled);
+        }
+    }
+
+    public function testWorkspacePolicyAndPushPreferenceRoundTrip(): void
+    {
+        if (getenv('ASSINAFY_STATEFUL_TESTS') !== '1') {
+            $this->markTestSkipped('Set ASSINAFY_STATEFUL_TESTS=1 to modify and restore shared settings');
+        }
+        if ($this->client->getConfig()->getAccessToken() !== null) {
+            $this->markTestSkipped('These workspace-administration writes are unavailable to marketplace OAuth');
+        }
+
+        $policy = $this->client->accounts()->notificationPolicy();
+        if (($policy['editable'] ?? false) !== true) {
+            $this->markTestSkipped('The authenticated member cannot edit the notification policy');
+        }
+        $policyValue = (bool) ($policy['events']['SignerViewed'] ?? false);
+        try {
+            $updated = $this->client->accounts()->updateNotificationPolicy([
+                'events' => ['SignerViewed' => !$policyValue],
+            ]);
+            $this->assertSame(!$policyValue, $updated['events']['SignerViewed']);
+        } finally {
+            $restored = $this->client->accounts()->updateNotificationPolicy([
+                'events' => ['SignerViewed' => $policyValue],
+            ]);
+            $this->assertSame($policyValue, $restored['events']['SignerViewed']);
+        }
+
+        $push = $this->client->users()->pushPreferences();
+        $pushValue = $push['SignerViewed'];
+        try {
+            $updated = $this->client->users()->updatePushPreferences(['SignerViewed' => !$pushValue]);
+            $this->assertSame(!$pushValue, $updated['SignerViewed']);
+        } finally {
+            $restored = $this->client->users()->updatePushPreferences(['SignerViewed' => $pushValue]);
+            $this->assertSame($pushValue, $restored['SignerViewed']);
+        }
+    }
+
     public function testAccountStatisticsWhenDeployedToSandbox(): void
     {
         try {
@@ -1603,7 +1903,14 @@ final class LiveApiTest extends TestCase
             $this->markTestSkipped('Set ASSINAFY_DESTRUCTIVE_TESTS=1 for disposable webhook endpoint tests');
         }
 
-        $account = $this->client->accounts()->create('SDK webhook endpoints ' . uniqid());
+        try {
+            $account = $this->client->accounts()->create('SDK webhook endpoints ' . uniqid());
+        } catch (ApiException $e) {
+            if ($e->getStatusCode() === 403 && $e->getErrorCode() === 'FreeWorkspaceLimit') {
+                $this->markTestSkipped('A disposable workspace slot is required for webhook mutation tests');
+            }
+            throw $e;
+        }
         $disposable = AssinafyClient::create(
             (string) getenv('ASSINAFY_API_KEY'),
             (string) $account['id'],
@@ -1626,7 +1933,11 @@ final class LiveApiTest extends TestCase
             $this->assertTrue($created['signing_enabled']);
             $secret = $webhooks->endpointSecret($endpointId);
             $this->assertStringStartsWith('whsec_', $secret);
+            $overlap = $webhooks->rotateEndpointSecretWithMetadata($endpointId, true);
+            $this->assertNotSame($secret, $overlap['secret']);
+            $this->assertArrayHasKey('previous_secret_expires_at', $overlap);
             $rotated = $webhooks->rotateEndpointSecret($endpointId);
+            $this->assertNotSame($overlap['secret'], $rotated);
             $this->assertNotSame($secret, $rotated);
 
             $body = '{"event":"document_ready","object":{"id":"document-id"}}';
@@ -1649,6 +1960,9 @@ final class LiveApiTest extends TestCase
             ]);
             $this->assertSame([WebhookResource::EVENT_SIGNER_SIGNED], $updated['events']);
             $this->assertFalse($updated['signing_enabled']);
+            $testDispatch = $webhooks->testEndpoint($endpointId);
+            $this->assertSame('webhook_test', $testDispatch['event'] ?? null);
+            $this->assertSame($endpointId, $testDispatch['endpoint_id'] ?? null);
             $webhooks->deleteEndpoint($endpointId);
             $this->assertSame([], $webhooks->listEndpoints());
         } finally {

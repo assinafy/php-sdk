@@ -6,6 +6,12 @@ or a download token, never the workspace API key or OAuth Bearer credential. The
 workspace credentials if an authenticated client is used. Keep access codes, download tokens and
 links out of logs. A download token is different from a signer access code.
 
+Signer document reads use the same isolation. `signerDocuments()->get()`,
+`downloadOriginal()`, `downloadThumbnail()` and `downloadPage()` accept the document or page IDs
+plus the signer access code, return the unwrapped document or raw bytes, and never send workspace
+credentials. These methods expose only the original document and renders; signed artifacts remain
+workspace-authorized or use the certified-copy delivery flow below.
+
 ## Branding
 
 `signerSession()->theme(string $accessCode): array` sends `GET /v1/sign/theme` with query

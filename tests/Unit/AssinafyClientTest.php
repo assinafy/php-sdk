@@ -126,7 +126,10 @@ final class AssinafyClientTest extends TestCase
         // 3) signer 1: findByEmail returns no match
         $http->queueJson(200, []);
         // 4) signer 1: create
-        $http->queueJson(201, ['id' => 's1', 'full_name' => 'Alice', 'email' => 'a@example.com']);
+        $http->queueJson(201, [
+            'id' => 's1', 'full_name' => 'Alice', 'email' => 'a@example.com',
+            'whatsapp_phone_number' => '+5548999990000',
+        ]);
         // 5) signer 2 is already an ID string — no API call. Then assignment create:
         $http->queueJson(201, [
             'id' => 'a1',
@@ -138,7 +141,10 @@ final class AssinafyClientTest extends TestCase
             $result = $client->uploadAndRequestSignatures(
                 $pdf,
                 [
-                    ['full_name' => 'Alice', 'email' => 'a@example.com'],
+                    [
+                        'full_name' => 'Alice', 'email' => 'a@example.com',
+                        'whatsapp_phone_number' => '(48) 99999-0000',
+                    ],
                     's2',
                 ],
                 'Please sign',
@@ -151,6 +157,14 @@ final class AssinafyClientTest extends TestCase
         $this->assertSame(['s1', 's2'], $result['signer_ids']);
         $this->assertSame('doc1', $result['document']['id']);
         $this->assertSame(DocumentResource::STATUS_METADATA_READY, $result['document']['status']);
+
+        $this->assertSame(
+            [
+                'full_name' => 'Alice', 'email' => 'a@example.com',
+                'whatsapp_phone_number' => '(48) 99999-0000',
+            ],
+            $http->calls[3]['body']
+        );
 
         $lastCall = $http->calls[4];
         $this->assertSame('POST', $lastCall['method']);
@@ -306,11 +320,6 @@ final class AssinafyClientTest extends TestCase
                 'verification_method' => AssignmentResource::VERIFICATION_DIGITAL_CERTIFICATE,
             ]],
             [['full_name' => 'Name', 'email' => 'valid@example.test', 'step' => 0]],
-            [[
-                'full_name' => 'Name',
-                'whatsapp_phone_number' => '123',
-                'verification_method' => AssignmentResource::VERIFICATION_WHATSAPP,
-            ]],
             [['full_name' => 'Name']],
         ];
 

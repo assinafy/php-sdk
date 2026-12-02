@@ -26,8 +26,8 @@ class SignerResource extends AbstractResource
      * Signers are workspace-level and reusable across documents. To avoid duplicates, look
      * first with {@see self::findByEmail()}.
      *
-     * Phone numbers are normalised to E.164 locally: a leading `+` and country code are
-     * mandatory, so a local number is never silently assigned to the wrong country.
+     * Numbers with `+` are normalised to E.164 locally. Numbers without it are forwarded
+     * for the API to interpret as a Brazilian area code and number first.
      *
      * Request body:
      * ```
@@ -58,8 +58,8 @@ class SignerResource extends AbstractResource
      * assignment is created for the signer.
      *
      * @return array<string, mixed> the created signer
-     * @throws ValidationException on an empty name, a malformed email, a phone number
-     *     without a country code, or a blank government ID
+     * @throws ValidationException on an empty name, malformed email or international phone,
+     *     or a blank phone or government ID
      */
     public function create(
         #[\SensitiveParameter] string $fullName,
@@ -86,7 +86,7 @@ class SignerResource extends AbstractResource
         }
 
         if ($whatsappPhoneNumber !== null) {
-            $payload['whatsapp_phone_number'] = self::normalizePhoneNumber($whatsappPhoneNumber);
+            $payload['whatsapp_phone_number'] = self::phoneInput($whatsappPhoneNumber);
         }
 
         if ($governmentId !== null) {
@@ -201,7 +201,7 @@ class SignerResource extends AbstractResource
      * changing a channel that has only unverified in-flight requests rotates their
      * access/verification codes, invalidating previously sent links and OTPs.
      *
-     * `whatsapp_phone_number` is normalised to E.164 locally, exactly as in
+     * `whatsapp_phone_number` follows the same international/local handling as
      * {@see self::create()}.
      *
      * Request body (at least one key required):
@@ -256,7 +256,7 @@ class SignerResource extends AbstractResource
             if (!is_string($data['whatsapp_phone_number'])) {
                 throw new ValidationException('whatsapp_phone_number must be a string');
             }
-            $data['whatsapp_phone_number'] = self::normalizePhoneNumber($data['whatsapp_phone_number']);
+            $data['whatsapp_phone_number'] = self::phoneInput($data['whatsapp_phone_number']);
         }
 
         if (isset($data['email'])) {
@@ -403,5 +403,15 @@ class SignerResource extends AbstractResource
         }
 
         return '+' . $digits;
+    }
+
+    private static function phoneInput(#[\SensitiveParameter] string $phone): string
+    {
+        $phone = trim($phone);
+        if ($phone === '') {
+            throw new ValidationException('Invalid phone number', ['phone' => $phone]);
+        }
+
+        return str_starts_with($phone, '+') ? self::normalizePhoneNumber($phone) : $phone;
     }
 }

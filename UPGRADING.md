@@ -4,6 +4,24 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.0.1
+
+Existing resource calls keep their signatures and return shapes. `signerDocuments()` adds `get()`,
+`downloadOriginal()`, `downloadThumbnail()` and `downloadPage()` for signer-code-only document
+access. Supplying a signer access code to field validation now suppresses workspace API-key and
+OAuth headers as required by the signer route.
+
+Signer create/update and `uploadAndRequestSignatures()` accept nonempty Brazilian local phone
+formats for server normalization. Values beginning with `+` still require valid E.164 syntax.
+The transport now enforces `Accept: application/json` and the appropriate request `Content-Type`.
+
+Applications that inject the optional third `GuzzleHttpClient` constructor argument must pass a
+concrete `GuzzleHttp\Client` with the configured API base URI and no default authentication.
+Other `ClientInterface` implementations are rejected because their destination and credential
+defaults cannot be validated.
+
+The SDK User-Agent is `Assinafy-PHP-SDK/v3.0.1`.
+
 ## Upgrading to 3.0.0
 
 Update the constraint to `^3.0`. The SDK no longer covers user sign-in or credential management:

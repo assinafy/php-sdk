@@ -116,7 +116,7 @@ both selects Email. Steps, when used, must be contiguous starting at 1.
 | Verification | Notification | Main requirements |
 | --- | --- | --- |
 | `Email` | `Email` | Registered email; no notification cost |
-| `Whatsapp` | `Whatsapp` | E.164 phone, eligible plan; check the estimate |
+| `Whatsapp` | `Whatsapp` | API-accepted phone (E.164 recommended), eligible plan; check the estimate |
 | `IdDocumentFaceMatchBasic` | `Email` or `Whatsapp` | Biometric feature, valid CPF and explicit consent |
 | `DigitalCertificate` | `Email` or `Whatsapp` | `virtual`, feature enabled, valid CPF or CNPJ and signer alone in its step |
 

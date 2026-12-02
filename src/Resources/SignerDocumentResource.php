@@ -155,6 +155,116 @@ class SignerDocumentResource extends AbstractResource
     }
 
     /**
+     * Get a document available to the signer.
+     * `GET /documents/{document_id}?signer-access-code={code}`
+     *
+     * Authentication: signer access code only; workspace credentials are not sent. The signer's
+     * signing step must have started. The response is the ordinary document object, limited to
+     * the assignment information visible to that signer.
+     *
+     * Request: no body; query `['signer-access-code' => '<access-code>']`.
+     * Example SDK return:
+     * ```php
+     * [
+     *     'id' => 'document-id',
+     *     'name' => 'agreement.pdf',
+     *     'status' => 'pending_signature',
+     *     'pages' => [['id' => 'page-id', 'number' => 1, 'width' => 1275, 'height' => 1651]],
+     *     'assignment' => ['id' => 'assignment-id', 'items' => []],
+     * ]
+     * ```
+     *
+     * @return array<string, mixed> unwrapped document
+     * @throws ValidationException when the document ID or access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 before the signer's step starts; 401 for
+     *     invalid credentials; 404 for an unavailable document; 410 after signer access closes
+     */
+    public function get(string $documentId, #[\SensitiveParameter] string $accessCode): array
+    {
+        $documentId = $this->pathSegment($documentId, 'document ID');
+
+        return $this->data($this->httpClient->get(
+            "documents/{$documentId}",
+            $this->accessCodeQuery($accessCode)
+        ));
+    }
+
+    /**
+     * Download the original document with signer authentication.
+     * `GET /documents/{document_id}/download/original?signer-access-code={code}`
+     *
+     * Authentication: signer access code only; workspace credentials are not sent. No request
+     * body is sent. The response is the complete `application/pdf` body, not a JSON envelope.
+     * Other workspace artifacts are not available through this signer method.
+     *
+     * ```php
+     * $pdf = $public->signerDocuments()->downloadOriginal('document-id', $accessCode);
+     * ```
+     *
+     * @return string raw PDF bytes
+     * @throws ValidationException when the document ID or access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 before the signer's step starts; 401 for
+     *     invalid credentials; 404 for an unavailable document; 410 after signer access closes
+     */
+    public function downloadOriginal(string $documentId, #[\SensitiveParameter] string $accessCode): string
+    {
+        $documentId = $this->pathSegment($documentId, 'document ID');
+
+        return $this->httpClient->get(
+            "documents/{$documentId}/download/original",
+            $this->accessCodeQuery($accessCode)
+        )->getBody();
+    }
+
+    /**
+     * Download the original document thumbnail with signer authentication.
+     * `GET /documents/{document_id}/thumbnail?signer-access-code={code}`
+     *
+     * Authentication: signer access code only; workspace credentials are not sent. No request
+     * body or artifact selector is sent. Returns the complete image bytes. A render still being
+     * prepared may return 503 with `Retry-After`; the SDK does not retry automatically.
+     *
+     * @return string raw image bytes
+     * @throws ValidationException when the document ID or access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException on 304, 400, 401, 404, 410 or 503
+     */
+    public function downloadThumbnail(string $documentId, #[\SensitiveParameter] string $accessCode): string
+    {
+        $documentId = $this->pathSegment($documentId, 'document ID');
+
+        return $this->httpClient->get(
+            "documents/{$documentId}/thumbnail",
+            $this->accessCodeQuery($accessCode)
+        )->getBody();
+    }
+
+    /**
+     * Download an original document page render with signer authentication.
+     * `GET /documents/{document_id}/pages/{page_id}/download?signer-access-code={code}`
+     *
+     * Authentication: signer access code only; workspace credentials are not sent. No request
+     * body or artifact selector is sent. Returns the complete image bytes. A render still being
+     * prepared may return 503 with `Retry-After`; the SDK does not retry automatically.
+     *
+     * @return string raw image bytes
+     * @throws ValidationException when an identifier or the access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException on 304, 400, 401, 404, 410 or 503
+     */
+    public function downloadPage(
+        string $documentId,
+        string $pageId,
+        #[\SensitiveParameter] string $accessCode
+    ): string {
+        $documentId = $this->pathSegment($documentId, 'document ID');
+        $pageId = $this->pathSegment($pageId, 'page ID');
+
+        return $this->httpClient->get(
+            "documents/{$documentId}/pages/{$pageId}/download",
+            $this->accessCodeQuery($accessCode)
+        )->getBody();
+    }
+
+    /**
      * List the signer's documents.
      * `GET /signers/{signer_id}/documents?signer-access-code={code}`
      *

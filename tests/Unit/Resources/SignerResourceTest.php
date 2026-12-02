@@ -76,18 +76,22 @@ final class SignerResourceTest extends TestCase
         $this->assertSame('+5548999990000', $this->http->lastCall()['body']['whatsapp_phone_number']);
     }
 
-    public function testCreateRejectsLocalOrMalformedPhoneNumbers(): void
+    public function testCreateAcceptsLocalBrazilianPhoneAndRejectsMalformedInternationalPhone(): void
     {
-        foreach (['(48) 99999-0000', '+55abc48999990000'] as $phone) {
-            try {
-                $this->signers->create('Alice', null, $phone);
-                $this->fail("Expected invalid phone: {$phone}");
-            } catch (ValidationException $e) {
-                $this->assertStringContainsString('phone', strtolower($e->getMessage()));
-            }
+        $this->http->queueJson(201, ['id' => 's3', 'whatsapp_phone_number' => '+5548999990000']);
+
+        $this->signers->create('Alice', null, '(48) 99999-0000');
+
+        $this->assertSame('(48) 99999-0000', $this->http->lastCall()['body']['whatsapp_phone_number']);
+
+        try {
+            $this->signers->create('Alice', null, '+55abc48999990000');
+            $this->fail('Expected malformed international phone to fail');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('phone', strtolower($e->getMessage()));
         }
 
-        $this->assertSame([], $this->http->calls);
+        $this->assertCount(1, $this->http->calls);
     }
 
     public function testCreateAcceptsGovernmentId(): void
@@ -184,6 +188,15 @@ final class SignerResourceTest extends TestCase
         $this->signers->update('s1', ['whatsapp_phone_number' => '+55 (48) 99999-0000']);
 
         $this->assertSame('+5548999990000', $this->http->lastCall()['body']['whatsapp_phone_number']);
+    }
+
+    public function testUpdateForwardsLocalBrazilianPhoneForServerNormalization(): void
+    {
+        $this->http->queueJson(200, ['id' => 's1']);
+
+        $this->signers->update('s1', ['whatsapp_phone_number' => '(48) 99999-0000']);
+
+        $this->assertSame('(48) 99999-0000', $this->http->lastCall()['body']['whatsapp_phone_number']);
     }
 
     public function testFindByEmailTraversesEveryPageBeforeGivingUp(): void

@@ -40,8 +40,9 @@ $signerEmail = requiredEnv('ASSINAFY_TEST_SIGNER_EMAIL');
 
 Do not print or log `ASSINAFY_API_KEY`, signer access codes, verification codes, passwords, or Bearer tokens.
 
-WhatsApp signer numbers must include an explicit country code. The same public normalizer used by
-signer create/update is available when preparing input elsewhere:
+Use an explicit country code for portable WhatsApp input. Signer create/update also accept a number
+without `+`, which the API interprets as a Brazilian area code and number first. The strict public
+normalizer remains available when preparing international input elsewhere:
 
 ```php
 use Assinafy\SDK\Resources\SignerResource;

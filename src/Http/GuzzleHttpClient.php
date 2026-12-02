@@ -32,6 +32,12 @@ class GuzzleHttpClient implements HttpClientInterface
         ?LoggerInterface $logger = null,
         #[\SensitiveParameter] ?ClientInterface $client = null
     ) {
+        if ($client !== null && !$client instanceof Client) {
+            throw new \InvalidArgumentException(
+                'Injected Guzzle clients must be concrete Client instances so their configuration can be validated'
+            );
+        }
+
         if ($client instanceof Client) {
             if ($client->getConfig('auth') !== null && $client->getConfig('auth') !== false) {
                 throw new \InvalidArgumentException(
@@ -209,7 +215,7 @@ class GuzzleHttpClient implements HttpClientInterface
             // Guzzle sets the multipart boundary. Overriding Content-Type would strip it.
             return $this->request('POST', $uri, [
                 'multipart' => $multipart,
-                'headers' => $headers,
+                'headers' => self::withoutHeader($headers, 'Content-Type'),
             ]);
         } catch (\Throwable $e) {
             if (is_resource($handle)) {
@@ -231,7 +237,7 @@ class GuzzleHttpClient implements HttpClientInterface
         return $this->request('POST', $uri, [
             'query' => $query,
             'body' => $body,
-            'headers' => array_merge(['Content-Type' => $contentType], $headers),
+            'headers' => self::withHeader($headers, 'Content-Type', $contentType),
         ]);
     }
 
@@ -241,7 +247,7 @@ class GuzzleHttpClient implements HttpClientInterface
      */
     private function withJsonHeaders(array $headers): array
     {
-        return array_merge(['Content-Type' => 'application/json'], $headers);
+        return self::withHeader($headers, 'Content-Type', 'application/json');
     }
 
     /**
@@ -453,13 +459,8 @@ class GuzzleHttpClient implements HttpClientInterface
         $headers = isset($options['headers']) && is_array($options['headers'])
             ? $options['headers']
             : [];
-
-        foreach (array_keys($headers) as $headerName) {
-            if (is_string($headerName) && strcasecmp($headerName, 'User-Agent') === 0) {
-                unset($headers[$headerName]);
-            }
-        }
-        $headers['User-Agent'] = $this->defaultHeaders['User-Agent'];
+        $headers = self::withHeader($headers, 'Accept', $this->defaultHeaders['Accept']);
+        $headers = self::withHeader($headers, 'User-Agent', $this->defaultHeaders['User-Agent']);
 
         $hasAuthorization = self::hasHeader($headers, 'Authorization');
         $hasApiKey = self::hasHeader($headers, 'X-Api-Key');
@@ -472,7 +473,9 @@ class GuzzleHttpClient implements HttpClientInterface
         $credentialless = self::isCredentiallessRequest(
             $method,
             $uri,
-            is_array($options['query'] ?? null) && isset($options['query']['signer-access-code'])
+            (is_array($options['query'] ?? null)
+                && array_key_exists('signer-access-code', $options['query']))
+                || self::uriHasQueryParameter($uri, 'signer-access-code')
         );
         foreach ($this->defaultHeaders as $name => $value) {
             if (
@@ -557,7 +560,15 @@ class GuzzleHttpClient implements HttpClientInterface
             || preg_match('~^GET signers/[^/]+/documents/[^/]+/download/[^/]+$~', $route) === 1
             || (
                 $hasSignerAccessCode
-                && preg_match('~^GET signers/[^/]+/documents(?:/search)?$~', $route) === 1
+                && (
+                    preg_match('~^GET signers/[^/]+/documents(?:/search)?$~', $route) === 1
+                    || preg_match('~^GET documents/[^/]+$~', $route) === 1
+                    || preg_match('~^GET documents/[^/]+/download/[^/]+$~', $route) === 1
+                    || preg_match('~^GET documents/[^/]+/thumbnail$~', $route) === 1
+                    || preg_match('~^GET documents/[^/]+/pages/[^/]+/download$~', $route) === 1
+                    || preg_match('~^POST accounts/[^/]+/fields/[^/]+/validate$~', $route) === 1
+                    || preg_match('~^POST accounts/[^/]+/fields/validate-multiple$~', $route) === 1
+                )
             );
     }
 
@@ -568,6 +579,49 @@ class GuzzleHttpClient implements HttpClientInterface
     {
         foreach (array_keys($headers) as $headerName) {
             if (is_string($headerName) && strcasecmp($headerName, $name) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<array-key, mixed> $headers
+     * @return array<array-key, mixed>
+     */
+    private static function withHeader(array $headers, string $name, string $value): array
+    {
+        $headers = self::withoutHeader($headers, $name);
+        $headers[$name] = $value;
+
+        return $headers;
+    }
+
+    /**
+     * @param array<array-key, mixed> $headers
+     * @return array<array-key, mixed>
+     */
+    private static function withoutHeader(array $headers, string $name): array
+    {
+        foreach (array_keys($headers) as $headerName) {
+            if (is_string($headerName) && strcasecmp($headerName, $name) === 0) {
+                unset($headers[$headerName]);
+            }
+        }
+
+        return $headers;
+    }
+
+    private static function uriHasQueryParameter(#[\SensitiveParameter] string $uri, string $name): bool
+    {
+        $query = parse_url($uri, PHP_URL_QUERY);
+        if (!is_string($query)) {
+            return false;
+        }
+
+        foreach (explode('&', $query) as $part) {
+            if (rawurldecode(explode('=', $part, 2)[0]) === $name) {
                 return true;
             }
         }

@@ -540,11 +540,11 @@ class WebhookResource extends AbstractResource
      *
      * Request: no parameters.
      *
-     * Wire response `data`: `['secret' => 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw']`.
+     * Wire response `data`: `['secret' => 'whsec_<base64-key>']`.
      *
      * Example response (SDK return, the secret itself):
      * ```php
-     * 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'
+     * 'whsec_<base64-key>'
      * ```
      *
      * @return string `whsec_` followed by the base64-encoded key
@@ -570,7 +570,7 @@ class WebhookResource extends AbstractResource
      *
      * Example response (SDK return, the new secret):
      * ```php
-     * 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'
+     * 'whsec_<base64-key>'
      * ```
      *
      * @return string the new `whsec_` secret

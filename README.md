@@ -115,7 +115,7 @@ ambos seleciona Email. Etapas, quando usadas, devem ser contíguas a partir de 1
 | Verificação | Notificação | Requisitos principais |
 | --- | --- | --- |
 | `Email` | `Email` | Email cadastrado; sem custo de notificação |
-| `Whatsapp` | `Whatsapp` | Telefone E.164, plano compatível; consulte a estimativa |
+| `Whatsapp` | `Whatsapp` | Telefone aceito pela API (E.164 recomendado), plano compatível; consulte a estimativa |
 | `IdDocumentFaceMatchBasic` | `Email` ou `Whatsapp` | Recurso biométrico, CPF válido e consentimento explícito |
 | `DigitalCertificate` | `Email` ou `Whatsapp` | `virtual`, recurso habilitado, CPF ou CNPJ válido e signatário sozinho na etapa |
 

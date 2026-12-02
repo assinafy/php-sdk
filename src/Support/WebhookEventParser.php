@@ -37,12 +37,12 @@ class WebhookEventParser
      * Request (the delivery your endpoint receives):
      * ```php
      * $headers = [
-     *     'webhook-id' => 'msg_p5jXN8AQM9LWM0D4loKWxJek',
-     *     'webhook-timestamp' => '1614265330',
-     *     'webhook-signature' => 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=',
+     *     'webhook-id' => 'message-id',
+     *     'webhook-timestamp' => '1700000000',
+     *     'webhook-signature' => 'v1,<base64-signature>',
      * ];
-     * $rawBody = '{"test": 2432232314}';
-     * $secret = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';   // WebhookResource::endpointSecret()
+     * $rawBody = '{"event":"document_ready"}';
+     * $secret = 'whsec_<base64-key>'; // WebhookResource::endpointSecret()
      * ```
      *
      * Response: `true` when any space-separated `v1,<signature>` entry matches (compared in
