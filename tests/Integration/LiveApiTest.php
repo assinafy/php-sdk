@@ -1352,6 +1352,7 @@ final class LiveApiTest extends TestCase
             $this->assertSame($signer['id'], $exchange['signer_id'] ?? null);
             $accessCode = (string) ($exchange['signer_access_code'] ?? '');
             $this->assertNotSame('', $accessCode);
+            $this->assertSame([], $public->signerSession()->stopReminders($accessCode));
 
             $signerDocument = $public->signerDocuments()->get($documentId, $accessCode);
             $this->assertSame($documentId, $signerDocument['id'] ?? null);

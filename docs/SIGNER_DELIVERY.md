@@ -12,6 +12,30 @@ plus the signer access code, return the unwrapped document or raw bytes, and nev
 credentials. These methods expose only the original document and renders; signed artifacts remain
 workspace-authorized or use the certified-copy delivery flow below.
 
+## Stop automatic reminders
+
+`signerSession()->stopReminders(string $accessCode): array` sends
+`PUT /v1/signers/stop-reminders` with query
+`['signer-access-code' => '<access-code>']` and no request body or workspace credential. It may be
+called before the signer verifies their email or phone, and repeating it is safe.
+
+```php
+$query = ['signer-access-code' => '<access-code>'];
+$body = null;
+
+// API response:
+$response = ['data' => [], 'status' => 200, 'message' => ''];
+
+$result = $public->signerSession()->stopReminders($accessCode);
+// SDK response:
+$result = [];
+```
+
+For a document in an envelope, the call stops automatic reminders for that signer's whole envelope.
+Manual reminders and the notice before the deadline still go out. A sequential step that has not
+started returns 400, an unknown code returns 401, and a code closed for more than 30 minutes returns
+410.
+
 ## Branding
 
 `signerSession()->theme(string $accessCode): array` sends `GET /v1/sign/theme` with query

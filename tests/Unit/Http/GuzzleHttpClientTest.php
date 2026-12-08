@@ -138,6 +138,7 @@ final class GuzzleHttpClientTest extends TestCase
                     'progress' => fn () => $documents->getSigningProgress('d1'),
                     'signerSelf' => fn () => $client->signerSession()->self('signer-code'),
                     'signerTerms' => fn () => $client->signerSession()->acceptTerms('signer-code'),
+                    'signerStopReminders' => fn () => $client->signerSession()->stopReminders('signer-code'),
                     'signerIdentityStatus' => fn () => $client->signerSession()->identityVerification('signer-code'),
                     'signerIdentityStart' => fn () => $client->signerSession()->startIdentityVerification('signer-code', true),
                     'identityReview' => fn () => $client->assignments()->identityVerification('d1', 'a1', 's1'),

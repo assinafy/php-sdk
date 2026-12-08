@@ -13,6 +13,7 @@ use Assinafy\SDK\Exceptions\ValidationException;
  * Covers:
  *   - GET  /signers/self
  *   - PUT  /signers/accept-terms
+ *   - PUT  /signers/stop-reminders
  *   - POST /verify
  *   - PUT  /documents/{documentId}/signers/confirm-data
  *   - POST /signature
@@ -105,6 +106,43 @@ class SignerSessionResource extends AbstractResource
     {
         $response = $this->httpClient->put(
             'signers/accept-terms',
+            null,
+            [],
+            $this->accessCodeQuery($accessCode)
+        );
+
+        return $this->data($response);
+    }
+
+    /**
+     * Stop this signer's automatic reminders.
+     * `PUT /signers/stop-reminders`
+     *
+     * For an envelope document, this stops automatic reminders for the whole envelope.
+     * Manual reminders and the notice before the deadline are unchanged. The signer may
+     * call this before verification, and repeating the call is safe.
+     *
+     * Example request:
+     * ```php
+     * $query = ['signer-access-code' => '<access-code>'];
+     * $body = null;
+     * ```
+     *
+     * Example API response and SDK return:
+     * ```php
+     * $response = ['data' => [], 'status' => 200, 'message' => ''];
+     * $result = [];
+     * ```
+     *
+     * @return array<array-key, mixed>
+     * @throws ValidationException when the access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 while a sequential step is pending;
+     *     401 when the access code is wrong; 410 once the signer's access closed
+     */
+    public function stopReminders(#[\SensitiveParameter] string $accessCode): array
+    {
+        $response = $this->httpClient->put(
+            'signers/stop-reminders',
             null,
             [],
             $this->accessCodeQuery($accessCode)

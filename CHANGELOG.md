@@ -3,6 +3,12 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.1.0] - 2026-12-08
+
+### Added
+
+- Let a signer stop automatic request or envelope reminders through `signerSession()->stopReminders()`.
+
 ## [3.0.1] - 2026-12-02
 
 ### Added

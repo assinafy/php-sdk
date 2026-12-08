@@ -92,6 +92,18 @@ final class SignerSessionResourceTest extends TestCase
         $this->assertSame(['signer-access-code' => 'CODE'], $call['query']);
     }
 
+    public function testStopReminders(): void
+    {
+        $this->http->queueJson(200, []);
+        $this->assertSame([], $this->session->stopReminders('CODE'));
+
+        $call = $this->http->lastCall();
+        $this->assertSame('PUT', $call['method']);
+        $this->assertSame('signers/stop-reminders', $call['uri']);
+        $this->assertNull($call['body']);
+        $this->assertSame(['signer-access-code' => 'CODE'], $call['query']);
+    }
+
     public function testVerifyCode(): void
     {
         $this->http->queueJson(200, ['message' => 'ok']);
