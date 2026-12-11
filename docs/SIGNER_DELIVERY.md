@@ -36,6 +36,24 @@ Manual reminders and the notice before the deadline still go out. A sequential s
 started returns 400, an unknown code returns 401, and a code closed for more than 30 minutes returns
 410.
 
+## Signing-page language
+
+`signerSession()->setLanguage(string $accessCode, string $language): array` sends
+`PUT /v1/signers/language` with query `['signer-access-code' => '<access-code>']` and body
+`['language' => 'en']`, never with a workspace credential. `pt-BR` and `en` are accepted; regional
+variants match their language (`en-US` is saved as `en`). It may be called before verification.
+The signing page and the signer's messages use it, and it stays on the signer for their later
+signature requests in the same workspace. WhatsApp messages are always in Brazilian Portuguese.
+
+```php
+$result = $public->signerSession()->setLanguage($accessCode, 'en');
+// SDK response:
+$result = ['language' => 'en'];
+```
+
+An unsupported language returns 400, an unknown code 401, and a closed code 410. The signer's
+choice appears as `language` on signer payloads.
+
 ## Branding
 
 `signerSession()->theme(string $accessCode): array` sends `GET /v1/sign/theme` with query

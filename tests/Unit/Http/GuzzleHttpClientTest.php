@@ -108,6 +108,7 @@ final class GuzzleHttpClientTest extends TestCase
                     'signedThumbnail' => fn () => $documents->downloadThumbnail('d1', 'certificated'),
                     'signedPage' => fn () => $documents->downloadPage('d1', 'p1', 'certificated'),
                     'workspaceEnvelopeSearch' => fn () => $client->signerDocuments()->searchAsWorkspace('s1', 'agreement', 'e1'),
+                    'moveToTeam' => fn () => $documents->moveToTeam('d1', 'team1'),
                     'watchers' => fn () => $documents->watchers('d1'),
                     'setWatchers' => fn () => $documents->setWatchers('d1', ['s1']),
                     'workspaceSignerCapacities' => fn () => $client->assignments()->signerCapacities('d1'),
@@ -139,6 +140,7 @@ final class GuzzleHttpClientTest extends TestCase
                     'signerSelf' => fn () => $client->signerSession()->self('signer-code'),
                     'signerTerms' => fn () => $client->signerSession()->acceptTerms('signer-code'),
                     'signerStopReminders' => fn () => $client->signerSession()->stopReminders('signer-code'),
+                    'signerLanguage' => fn () => $client->signerSession()->setLanguage('signer-code', 'en'),
                     'signerIdentityStatus' => fn () => $client->signerSession()->identityVerification('signer-code'),
                     'signerIdentityStart' => fn () => $client->signerSession()->startIdentityVerification('signer-code', true),
                     'identityReview' => fn () => $client->assignments()->identityVerification('d1', 'a1', 's1'),
@@ -336,12 +338,21 @@ final class GuzzleHttpClientTest extends TestCase
         );
     }
 
-    public function testEmbedAndDownloadTokenRoutesNeverInheritWorkspaceCredentials(): void
+    public function testSignerPublicAndTokenRoutesNeverInheritWorkspaceCredentials(): void
     {
         $routes = [
             ['GET', 'sign/theme'], ['GET', 'sign/logo'], ['POST', 'sign/certified-copy'],
             ['GET', 'signers/downloads/token'], ['GET', 'signers/downloads/token/pades'],
             ['POST', 'signers/downloads/token/resend'], ['POST', 'embed/sessions/token/exchange'],
+            ['GET', 'sign'], ['POST', 'verify'], ['POST', 'signature'], ['GET', 'signature/initial'],
+            ['GET', 'signers/self'], ['GET', 'signers/identity-verification'],
+            ['POST', 'signers/identity-verification'], ['PUT', 'signers/accept-terms'],
+            ['PUT', 'signers/stop-reminders'], ['PUT', 'signers/language'],
+            ['PUT', 'signers/documents/sign-multiple'], ['PUT', 'signers/documents/decline-multiple'],
+            ['PUT', 'documents/d/signers/confirm-data'], ['POST', 'documents/d/assignments/a'],
+            ['PUT', 'documents/d/assignments/a/reject'], ['GET', 'signers/s/document'],
+            ['GET', 'signers/s/documents/d/download/original'], ['GET', 'documents/hash/verify'],
+            ['GET', 'public/documents/d'], ['PUT', 'public/documents/d/send-token'],
         ];
         foreach ([new Configuration('key', 'account'), Configuration::forBearer('bearer', 'account')] as $config) {
             $history = [];
@@ -355,10 +366,14 @@ final class GuzzleHttpClientTest extends TestCase
                 'base_uri' => $config->getBaseUrl() . '/', 'handler' => $stack,
             ]));
             foreach ($routes as [$method, $uri]) {
-                $method === 'GET' ? $client->get($uri) : $client->post($uri);
+                match ($method) {
+                    'GET' => $client->get($uri),
+                    'PUT' => $client->put($uri),
+                    default => $client->post($uri),
+                };
                 $request = $history[count($history) - 1]['request'];
-                self::assertFalse($request->hasHeader('X-Api-Key'));
-                self::assertFalse($request->hasHeader('Authorization'));
+                self::assertFalse($request->hasHeader('X-Api-Key'), "{$method} {$uri}");
+                self::assertFalse($request->hasHeader('Authorization'), "{$method} {$uri}");
             }
             $client->post('documents/d/assignments/a/signers/s/embed-sessions');
             $request = $history[count($history) - 1]['request'];
@@ -698,6 +713,55 @@ final class GuzzleHttpClientTest extends TestCase
                             $this->assertNotInstanceOf(\GuzzleHttp\Exception\GuzzleException::class, $argument);
                         }
                     }
+                }
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previousSetting);
+        }
+    }
+
+    public function testGetAndRawPostKeepAQueryStringWrittenIntoTheUri(): void
+    {
+        $client = $this->client([
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+            new GuzzleResponse(200, [], '{"status":200,"data":[]}'),
+        ]);
+        $client->get('documents?page=2');
+        self::assertSame('page=2', $this->lastRequest()->getUri()->getQuery());
+        $client->get('documents', ['page' => 3]);
+        self::assertSame('page=3', $this->lastRequest()->getUri()->getQuery());
+        $client->postRaw('signature?type=initial', 'png-bytes', 'image/png');
+        self::assertSame('type=initial', $this->lastRequest()->getUri()->getQuery());
+    }
+
+    public function testSignerDocumentListingKeepsTheAccessCodeOutOfExceptionTraces(): void
+    {
+        $previousSetting = ini_set('zend.exception_ignore_args', '0');
+        try {
+            foreach (['list', 'search'] as $operation) {
+                $config = new Configuration('key', 'account');
+                $transport = new GuzzleHttpClient($config, null, new Client([
+                    'base_uri' => $config->getBaseUrl() . '/',
+                    'handler' => HandlerStack::create(new MockHandler([
+                        new GuzzleResponse(410, [], '{"status":410,"message":"Closed"}'),
+                    ])),
+                ]));
+                $documents = (new \Assinafy\SDK\AssinafyClient($config, $transport))->signerDocuments();
+                try {
+                    $operation === 'list'
+                        ? $documents->list('signer-id', 'trace-secret-code')
+                        : $documents->search('signer-id', 'trace-secret-code', 'agreement');
+                    self::fail('Expected the closed access code to be refused');
+                } catch (ApiException $exception) {
+                    $leaks = 0;
+                    foreach ($exception->getTrace() as $frame) {
+                        foreach ($frame['args'] ?? [] as $argument) {
+                            $leaks += (int) ($argument === 'trace-secret-code'
+                                || (is_array($argument) && in_array('trace-secret-code', $argument, true)));
+                        }
+                    }
+                    self::assertSame(0, $leaks, "{$operation} exposed the access code in a trace argument");
                 }
             }
         } finally {

@@ -4,6 +4,17 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.2.0
+
+No changes are required. Existing calls keep their signatures and return shapes; new optional
+arguments default to the previous requests. `documents()->upload()` takes an optional team ID and
+`documents()->delete()` an optional `unassignedOnly` flag. Inputs that 3.1.0 refused locally now
+reach the API: Unix-second, zero and empty assignment expirations, a `collect` assignment without
+signers, and the `event`/`-event` activity orderings. `copy_receiver_ids` is always sent as a JSON
+list. Unreadable `Retry-After` values make `getRetryAfter()` return `null`.
+
+The SDK User-Agent is `Assinafy-PHP-SDK/v3.2.0`.
+
 ## Upgrading to 3.0.1
 
 Existing resource calls keep their signatures and return shapes. `signerDocuments()` adds `get()`,

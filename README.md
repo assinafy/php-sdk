@@ -148,6 +148,10 @@ também cobre observadores, qualidade do signatário (`sign_as`) e histórico de
 `updated_at` lido para detectar concorrência. Leituras OAuth usam `documents:read`; alterações usam
 `documents:write` e dependem do plano.
 
+`teams()` organiza quem vê cada documento: `documents()->upload($arquivo, 'team-id')` e
+`moveToTeam()` em documentos e envelopes arquivam itens em uma equipe. Só proprietários gerenciam
+equipes, e planos sem o recurso respondem `403 PlanRestricted`. Veja [docs/WORKSPACE.md](docs/WORKSPACE.md#teams).
+
 Crie endpoints com `webhooks()->createEndpoint()` e `signingEnabled: true`. Guarde o `secret` da
 criação; clientes OAuth não podem lê-lo depois, mas `webhooks:write` permite rotação. No receptor,
 verifique o corpo bruto antes de decodificar, deduplique por `webhook-id` e busque o recurso novamente:

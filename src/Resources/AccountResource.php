@@ -173,16 +173,64 @@ class AccountResource extends AbstractResource
     }
 
     /**
-     * Read plan and remaining allowances. GET /accounts/{accountId}/usage.
-     * API key/user session only; third-party OAuth receives 403. No request body.
-     * Response: ['plan' => 'Pro', 'documents_renewal_date' => '2026-12-01',
+     * Read plan, remaining allowances and included features. GET /accounts/{accountId}/usage.
+     * Any member; API key/user session only, third-party OAuth receives 403. No request body.
+     * Response: ['plan' => 'Pro', 'type' => 'plan', 'documents_renewal_date' => '2026-12-01',
      * 'balances' => ['documents' => ['balance' => 100, 'limit' => 100, 'spent' => 0],
-     * 'credits' => ['balance' => 20, 'limit' => null, 'spent' => 0]]].
+     * 'credits' => ['balance' => 20, 'limit' => null, 'spent' => 0]],
+     * 'features' => [['id' => 'feature-id', 'code' => 'WhatsappNotification',
+     * 'name' => 'WhatsApp Notification']]]. `type` is `plan` or `custom_contract`.
      * @return array<string, mixed>
      */
     public function usage(): array
     {
         return $this->data($this->httpClient->get($this->accountPath('usage')));
+    }
+
+    /**
+     * Read the person or company behind the workspace. GET /accounts/{accountId}/customer.
+     * Workspace owner only (other members get 403); API key or signed-in user session, never
+     * OAuth (403 whatever the scopes). No request body. Before an identity is saved every
+     * field, and every field of `address`, is null.
+     * Response: ['resource' => 'customer', 'id' => 'identity-id', 'name' => 'Example Clinic',
+     * 'taxpayer_id' => '12345678000195', 'phone_number' => '48999999999',
+     * 'email' => 'billing@example.com', 'municipal_inscription' => null,
+     * 'state_inscription' => 'ISENTO', 'company' => 'Example Clinic LTDA', 'observation' => null,
+     * 'address' => ['line1' => 'Example Street', 'line2' => null, 'house_number' => '150',
+     * 'neighborhood' => 'Centro', 'city' => 'São Paulo', 'state' => 'SP', 'postal_code' => '01310000'],
+     * 'created_at' => '2026-06-03T03:54:16Z', 'updated_at' => '2026-06-03T03:54:16Z'].
+     * @return array<string, mixed> identity; contains personal data, so do not log it
+     */
+    public function identity(): array
+    {
+        return $this->data($this->httpClient->get($this->accountPath('customer')));
+    }
+
+    /**
+     * Save the person or company behind the workspace. PUT /accounts/{accountId}/customer.
+     * Workspace owner only; API key or signed-in user session, never OAuth (403).
+     * The first call creates the identity and must send name, taxpayer_id (CPF, or CNPJ that may
+     * be alphanumeric), phone_number, email and address (line1, house_number, neighborhood,
+     * postal_code); later calls may send only what changes. Optional: municipal_inscription,
+     * state_inscription, company, address line2/city/state.
+     * Request: ['name' => 'Example Clinic', 'taxpayer_id' => '12.345.678/0001-95',
+     * 'phone_number' => '48999999999', 'email' => 'billing@example.com',
+     * 'address' => ['line1' => 'Example Street', 'house_number' => '123',
+     * 'neighborhood' => 'Centro', 'postal_code' => '88800-000']].
+     * Response: the saved identity, shaped as identity() returns it.
+     * @param array<string, mixed> $changes identity fields to save
+     * @return array<string, mixed> saved identity
+     * @throws ValidationException when `$changes` is empty
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 for a missing or invalid field;
+     *     403 for a non-owner or an OAuth token
+     */
+    public function updateIdentity(#[\SensitiveParameter] array $changes): array
+    {
+        if ($changes === []) {
+            throw new ValidationException('At least one identity field is required');
+        }
+
+        return $this->data($this->httpClient->put($this->accountPath('customer'), $changes));
     }
 
     /**

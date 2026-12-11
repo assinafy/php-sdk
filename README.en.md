@@ -150,6 +150,10 @@ also covers observers, signer capacity (`sign_as`) and notification history.
 read to detect concurrent changes. OAuth reads use `documents:read`; changes use `documents:write`
 and depend on the plan.
 
+`teams()` controls who sees each document: `documents()->upload($file, 'team-id')` and
+`moveToTeam()` on documents and envelopes file items under a team. Only owners manage teams, and
+plans without the feature answer `403 PlanRestricted`. See [docs/WORKSPACE.md](docs/WORKSPACE.md#teams).
+
 Create endpoints with `webhooks()->createEndpoint()` and `signingEnabled: true`. Store the `secret`
 from creation; OAuth clients cannot read it later, but `webhooks:write` allows rotation. In the
 receiver, verify the raw body before decoding, deduplicate on `webhook-id` and fetch the resource again:

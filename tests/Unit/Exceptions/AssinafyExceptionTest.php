@@ -61,6 +61,24 @@ final class AssinafyExceptionTest extends TestCase
 
         $garbage = new ApiException('Slow down', 429, null, null, ['Retry-After' => 'soon-ish']);
         $this->assertNull($garbage->getRetryAfter());
+
+        foreach (['-1', '1.5', 'tomorrow', '+1 hour'] as $unreadable) {
+            $value = new ApiException('Slow down', 429, null, null, ['Retry-After' => $unreadable]);
+            $this->assertNull($value->getRetryAfter(), $unreadable);
+        }
+
+        // asctime HTTP-dates carry no zone and are GMT whatever the local timezone is.
+        $timezone = date_default_timezone_get();
+        date_default_timezone_set('America/New_York');
+        try {
+            $asctime = new ApiException('Slow down', 429, null, null, [
+                'Retry-After' => gmdate('D M j H:i:s Y', time() + 120),
+            ]);
+            $this->assertGreaterThanOrEqual(118, $asctime->getRetryAfter());
+            $this->assertLessThanOrEqual(120, $asctime->getRetryAfter());
+        } finally {
+            date_default_timezone_set($timezone);
+        }
     }
 
     public function testErrorCodeReadsTheRefusalCodeOnly(): void

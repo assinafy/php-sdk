@@ -243,6 +243,26 @@ class EnvelopeResource extends AbstractResource
     }
 
     /**
+     * PUT /accounts/{accountId}/envelopes/{envelopeId}/team. Files the envelope and its documents
+     * under a team, or under none (owners only). An owner moves any envelope; its sender moves it
+     * into a team they belong to when every document it has held, removed ones included, is theirs.
+     * Filing under a team needs the Teams plan feature. An envelope's documents share one team
+     * or none; adding a document of another team answers 400.
+     * Request: ['team_id' => 'team-id'], or ['team_id' => null] for no team.
+     * Response: the DocumentEnvelope of get(), with 'team_id' => 'team-id'.
+     * @param string $envelopeId existing envelope ID
+     * @param string|null $teamId destination team ID, or null for no team
+     * @return array<string, mixed> updated envelope
+     */
+    public function moveToTeam(string $envelopeId, ?string $teamId): array
+    {
+        return $this->data($this->httpClient->put(
+            $this->envelopePath($envelopeId) . '/team',
+            $this->teamBody($teamId)
+        ));
+    }
+
+    /**
      * POST /accounts/{accountId}/scheduled-sends. API key or OAuth documents:write; Envelopes feature.
      * Documents must be ready and unassigned. Request: ['name' => 'Agreement',
      * 'signers' => [['id' => 'signer-id']], 'documents' => [['id' => 'document-id',

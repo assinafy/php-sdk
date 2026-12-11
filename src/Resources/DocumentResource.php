@@ -89,7 +89,8 @@ class DocumentResource extends AbstractResource
      * The upload returns immediately with `status: uploaded`; the API then renders pages
      * asynchronously. Wait for {@see self::waitUntilReady()} before creating an assignment.
      *
-     * Request: `multipart/form-data` with the file under the field name `file`.
+     * Request: `multipart/form-data` with the file under the field name `file`, plus
+     * `team_id` when `$teamId` is given. Without a team the whole workspace sees the document.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -98,6 +99,7 @@ class DocumentResource extends AbstractResource
      *     'id' => 'document-id',
      *     'account_id' => 'account-id',
      *     'template_id' => null,
+     *     'team_id' => null,
      *     'name' => 'agreement.pdf',
      *     'status' => 'uploaded',
      *     'artifacts' => [
@@ -116,13 +118,16 @@ class DocumentResource extends AbstractResource
      * ]
      * ```
      *
+     * @param string|null $teamId team to file the document under: one the caller belongs to,
+     *     or any workspace team for owners; needs the Teams plan feature (403 `PlanRestricted`)
      * @return array<string, mixed> the created document
      * @throws ValidationException when the file is missing, unreadable, empty, of another type,
-     *     or over 25 MB
+     *     or over 25 MB, or when `$teamId` is an empty string
      */
-    public function upload(#[\SensitiveParameter] string $filePath): array
+    public function upload(#[\SensitiveParameter] string $filePath, ?string $teamId = null): array
     {
         self::assertUploadable($filePath);
+        $fields = $teamId === null ? [] : $this->teamBody($teamId);
 
         $this->logger->info('Uploading document', [
             'size' => filesize($filePath),
@@ -130,7 +135,8 @@ class DocumentResource extends AbstractResource
 
         $response = $this->httpClient->uploadFile(
             $this->accountPath('documents'),
-            $filePath
+            $filePath,
+            $fields
         );
 
         return $this->data($response);
@@ -425,7 +431,11 @@ class DocumentResource extends AbstractResource
      * documents is open; cancel the envelope with {@see EnvelopeResource::cancel()} first.
      * Authentication: configured API key or workspace Bearer token (`documents:write` for OAuth).
      *
-     * Request: no body.
+     * Pass `$unassignedOnly = true` to delete only a document that has no assignment: one with
+     * an assignment is kept and answers 409 `DocumentAssigned`, so signers are never notified.
+     * A scheduled send that has not run yet is not an assignment; it fails when it runs.
+     *
+     * Request: no body; query `unassigned_only=true` only when `$unassignedOnly` is set.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -436,19 +446,24 @@ class DocumentResource extends AbstractResource
      * ]
      * ```
      *
+     * @param bool $unassignedOnly refuse instead of cancelling a document that has an assignment
      * @return array<array-key, mixed> the raw envelope
      * @throws ValidationException when `$documentId` is empty
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the document is certificated, or still
      *     being uploaded or processed; 403 when a membership, role or OAuth scope refuses it;
      *     404 when the document does not exist; 409 with `getErrorCode()` `EnvelopeOpen` when its
-     *     envelope is still open
+     *     envelope is still open, or `DocumentAssigned` with `$unassignedOnly`
      */
-    public function delete(string $documentId): array
+    public function delete(string $documentId, bool $unassignedOnly = false): array
     {
         $this->logger->info('Deleting document', ['document_id' => $documentId]);
 
         $documentId = $this->pathSegment($documentId, 'document ID');
-        $response = $this->httpClient->delete("documents/{$documentId}");
+        $response = $this->httpClient->delete(
+            "documents/{$documentId}",
+            [],
+            $unassignedOnly ? ['unassigned_only' => 'true'] : []
+        );
 
         return $response->getData() ?? [];
     }
@@ -785,7 +800,8 @@ class DocumentResource extends AbstractResource
      * genuine and unaltered without holding credentials. The SDK strips workspace
      * credentials from this request even on an authenticated client.
      *
-     * Request: no parameters — the hash is the path segment.
+     * Request: no parameters — the path segment is the signature hash, or the document's
+     * `verification_code` printed on the certificate page.
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -984,6 +1000,7 @@ class DocumentResource extends AbstractResource
      * ```php
      * [
      *     [
+     *         'resource' => 'tag',
      *         'id' => 'tag-id',
      *         'name' => 'contracts',
      *         'color' => null,
@@ -1025,6 +1042,7 @@ class DocumentResource extends AbstractResource
      * ```php
      * [
      *     [
+     *         'resource' => 'tag',
      *         'id' => 'tag-id',
      *         'name' => 'urgent',
      *         'color' => null,
@@ -1612,6 +1630,30 @@ class DocumentResource extends AbstractResource
         }
 
         return $options;
+    }
+
+    /**
+     * File a document under a team, or under none. `PUT /documents/{documentId}/team`.
+     *
+     * An owner moves any document, and to no team; its sender moves it into a team they
+     * belong to. A document of an envelope moves with its envelope: use
+     * {@see EnvelopeResource::moveToTeam()}. Filing under a team needs the Teams plan feature.
+     *
+     * Request body: `['team_id' => 'team-id']`, or `['team_id' => null]` for no team.
+     * Response (SDK return): the document as {@see self::get()} returns it, with `team_id` set.
+     *
+     * @param string|null $teamId destination team ID, or null for no team (owners only)
+     * @return array<string, mixed> the updated document
+     * @throws ValidationException when the document ID or a given team ID is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 for an unknown team; 403 when the caller
+     *     may not move it there or `PlanRestricted`; 404 for an unknown document
+     */
+    public function moveToTeam(string $documentId, ?string $teamId): array
+    {
+        return $this->data($this->httpClient->put(
+            'documents/' . $this->pathSegment($documentId, 'document ID') . '/team',
+            $this->teamBody($teamId)
+        ));
     }
 
     /**

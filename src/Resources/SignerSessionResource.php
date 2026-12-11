@@ -14,6 +14,7 @@ use Assinafy\SDK\Exceptions\ValidationException;
  *   - GET  /signers/self
  *   - PUT  /signers/accept-terms
  *   - PUT  /signers/stop-reminders
+ *   - PUT  /signers/language
  *   - POST /verify
  *   - PUT  /documents/{documentId}/signers/confirm-data
  *   - POST /signature
@@ -144,6 +145,44 @@ class SignerSessionResource extends AbstractResource
         $response = $this->httpClient->put(
             'signers/stop-reminders',
             null,
+            [],
+            $this->accessCodeQuery($accessCode)
+        );
+
+        return $this->data($response);
+    }
+
+    /**
+     * Save the language of the signer's signing page and messages.
+     * `PUT /signers/language`
+     *
+     * The choice stays on the signer, so their later requests in the same workspace use it.
+     * Callable before verification, so the signer can choose it on the first screen.
+     * Supported values are `pt-BR` and `en`; regional variants are accepted and normalised
+     * (`en-US` is saved as `en`).
+     *
+     * Example request:
+     * ```php
+     * $query = ['signer-access-code' => '<access-code>'];
+     * $body = ['language' => 'en'];
+     * ```
+     *
+     * Example SDK return (the unwrapped `data`):
+     * ```php
+     * ['language' => 'en']
+     * ```
+     *
+     * @param string $language `pt-BR`, `en` or a regional variant of either
+     * @return array<string, mixed> the saved language
+     * @throws ValidationException when the access code is blank
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 for an unsupported language; 401 when
+     *     the access code is wrong; 410 once the signer's access closed
+     */
+    public function setLanguage(#[\SensitiveParameter] string $accessCode, string $language): array
+    {
+        $response = $this->httpClient->put(
+            'signers/language',
+            ['language' => $language],
             [],
             $this->accessCodeQuery($accessCode)
         );

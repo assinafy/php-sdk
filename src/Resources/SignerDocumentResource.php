@@ -12,9 +12,10 @@ use Assinafy\SDK\Exceptions\ValidationException;
  *
  * Calls are authenticated by a `signer-access-code` (the code embedded in the link a
  * signer receives), not by the workspace API key — so these work on a
- * {@see \Assinafy\SDK\Configuration::forPublic()} client too. {@see self::list()} and
- * {@see self::search()} also accept the workspace credentials (API key or Bearer token)
- * when no access code is given; the signer must then belong to that workspace.
+ * {@see \Assinafy\SDK\Configuration::forPublic()} client too. To list or search a
+ * signer's documents with the workspace credentials (API key or Bearer token) instead, use
+ * {@see self::listAsWorkspace()} and {@see self::searchAsWorkspace()}; the signer must then
+ * belong to that workspace.
  *
  * @see https://api.assinafy.com.br/v1/docs
  */
@@ -652,7 +653,7 @@ class SignerDocumentResource extends AbstractResource
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      */
-    private function listDocuments(string $signerId, array $authQuery, array $filters): array
+    private function listDocuments(string $signerId, #[\SensitiveParameter] array $authQuery, array $filters): array
     {
         $signerId = $this->pathSegment($signerId, 'signer ID');
         unset($filters['signer-access-code']);
@@ -667,7 +668,7 @@ class SignerDocumentResource extends AbstractResource
      */
     private function searchDocuments(
         string $signerId,
-        array $authQuery,
+        #[\SensitiveParameter] array $authQuery,
         string $term,
         ?string $envelopeId
     ): array {

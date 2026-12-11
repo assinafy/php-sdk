@@ -64,7 +64,8 @@ The SDK unwraps `data` and returns the full scheduled-send record:
 `envelopes()->schedule(array $data, string|int $sendAt): array` sends
 `POST /v1/accounts/{accountId}/scheduled-sends`. Supply the same data as
 [`envelopes()->create()`](ENVELOPES.md), including the feature, document and signer preconditions.
-The SDK adds `send_at`. The schedule endpoint does not accept an idempotency key.
+The SDK adds `send_at`. The schedule endpoint does not accept an idempotency key. An envelope
+`reminder` is kept and counts from the invitation sent at `send_at`.
 
 ```php
 $data = [

@@ -248,6 +248,29 @@ final class AccountResourceTest extends TestCase
         $this->assertSame('accounts/acc/usage', $this->http->lastCall()['uri']);
     }
 
+    public function testIdentityReadAndUpdateWireContract(): void
+    {
+        $identity = ['resource' => 'customer', 'id' => 'identity', 'name' => 'Example Clinic', 'address' => ['city' => null]];
+        $this->http->queueJson(200, $identity);
+        $this->assertSame($identity, $this->accounts->identity());
+        $this->assertSame('GET', $this->http->lastCall()['method']);
+        $this->assertSame('accounts/acc/customer', $this->http->lastCall()['uri']);
+
+        $changes = ['phone_number' => '48999999999', 'address' => ['postal_code' => '88800-000']];
+        $this->http->queueJson(200, $identity);
+        $this->assertSame($identity, $this->accounts->updateIdentity($changes));
+        $call = $this->http->lastCall();
+        $this->assertSame(['PUT', 'accounts/acc/customer', $changes], [$call['method'], $call['uri'], $call['body']]);
+
+        $calls = count($this->http->calls);
+        try {
+            $this->accounts->updateIdentity([]);
+            $this->fail('Empty identity update accepted');
+        } catch (ValidationException) {
+            $this->assertCount($calls, $this->http->calls);
+        }
+    }
+
     public function testEmbedOriginLifecycleWireContract(): void
     {
         $origin = ['id' => 'origin/id', 'origin' => 'https://app.example.com'];

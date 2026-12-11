@@ -20,6 +20,7 @@ use Assinafy\SDK\Resources\SignerDocumentResource;
 use Assinafy\SDK\Resources\SignerResource;
 use Assinafy\SDK\Resources\SignerSessionResource;
 use Assinafy\SDK\Resources\TagResource;
+use Assinafy\SDK\Resources\TeamResource;
 use Assinafy\SDK\Resources\TemplateResource;
 use Assinafy\SDK\Resources\UserResource;
 use Assinafy\SDK\Resources\WebhookResource;
@@ -46,6 +47,7 @@ class AssinafyClient
     private ?AssignmentResource $assignments = null;
     private ?TemplateResource $templates = null;
     private ?TagResource $tags = null;
+    private ?TeamResource $teams = null;
     private ?FieldResource $fields = null;
     private ?WebhookResource $webhooks = null;
     private ?SignerSessionResource $signerSession = null;
@@ -217,6 +219,15 @@ class AssinafyClient
     public function tags(): TagResource
     {
         return $this->tags ??= new TagResource($this->httpClient, $this->config, $this->loggerProxy);
+    }
+
+    /**
+     * Teams: which workspace members see which documents and envelopes. Owners manage them;
+     * OAuth needs teams:read or teams:write. Account-scoped.
+     */
+    public function teams(): TeamResource
+    {
+        return $this->teams ??= new TeamResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**

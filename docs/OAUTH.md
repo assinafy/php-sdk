@@ -49,8 +49,9 @@ is never issued a secret.
 ## Register the application
 
 An owner of an eligible workspace creates the application in the
-[Assinafy app](https://app.assinafy.com.br) under **Settings → OAuth applications → New
-application**. Applications are created there, not through an API.
+[Assinafy app](https://app.assinafy.com.br): select the workspace that will own it, open
+**Integrações → Apps OAuth**, choose **Novo aplicativo** and finish with **Criar aplicativo**.
+Applications are created there, not through an API.
 
 | Field | What to put |
 | --- | --- |
@@ -85,7 +86,8 @@ $resource = $oauth->protectedResourceMetadata();
 //     'authorization_servers' => ['https://auth.assinafy.com.br'],
 //     'scopes_supported' => [
 //         'documents:read', 'documents:write', 'templates:read', 'templates:write',
-//         'account:read', 'webhooks:write', 'openid', 'profile', 'email',
+//         'account:read', 'webhooks:write', 'teams:read', 'teams:write', 'openid', 'profile',
+//         'email',
 //     ],
 //     'bearer_methods_supported' => ['header'],
 // ]
@@ -106,7 +108,8 @@ if (!is_string($expectedIssuer) || ($server['issuer'] ?? null) !== $expectedIssu
 //     'jwks_uri' => 'https://auth.assinafy.com.br/.well-known/jwks.json',
 //     'scopes_supported' => [
 //         'documents:read', 'documents:write', 'templates:read', 'templates:write',
-//         'account:read', 'webhooks:write', 'openid', 'profile', 'email', 'offline_access',
+//         'account:read', 'webhooks:write', 'teams:read', 'teams:write', 'openid', 'profile',
+//         'email', 'offline_access',
 //     ],
 //     'response_types_supported' => ['code'],
 //     'grant_types_supported' => [
@@ -142,6 +145,8 @@ pass no issuer, `authorizationServerMetadata()` and `startAuthorization()` use
 | `SCOPE_TEMPLATES_WRITE` | `templates:write` | Create and change templates |
 | `SCOPE_ACCOUNT_READ` | `account:read` | Read the workspace's profile, theme and logo, its document KPIs (stats), its webhook subscription and endpoints, and which signing features it can use |
 | `SCOPE_WEBHOOKS_WRITE` | `webhooks:write` | Change the workspace's webhook subscription (delivery URL, events, contact email), deactivate it, manage webhook endpoints, get a new signing secret for one (by turning signing on or rotating it), and re-send a delivery (Retry Webhook Dispatch) |
+| `SCOPE_TEAMS_READ` | `teams:read` | List the workspace's teams |
+| `SCOPE_TEAMS_WRITE` | `teams:write` | Create, rename and delete teams, change their visibility, add or remove members, and move everything a team holds, when the user who authorized the app is an owner |
 | `SCOPE_OPENID` | `openid` | Receive an `id_token` identifying the user |
 | `SCOPE_PROFILE` | `profile` | Read the user's name |
 | `SCOPE_EMAIL` | `email` | Read the user's email and whether it is verified |

@@ -36,15 +36,128 @@ of scopes; this is billing information. The response preserves unlimited balance
 
 ```php
 [
-    'plan' => 'Pro', 'documents_renewal_date' => '2026-12-01',
+    'plan' => 'Pro', 'type' => 'plan', 'documents_renewal_date' => '2026-12-01',
     'balances' => [
         'documents' => ['balance' => 100, 'limit' => 100, 'spent' => 0],
         'credits' => ['balance' => 20, 'limit' => null, 'spent' => 0],
     ],
+    'features' => [
+        ['id' => 'feature-id', 'code' => 'WhatsappNotification', 'name' => 'WhatsApp Notification'],
+    ],
 ]
 ```
 
-`plan` and `documents_renewal_date` can also be `null`; no prices or payment details are returned.
+`type` is `plan` or `custom_contract`. `plan` and `documents_renewal_date` can also be `null`;
+no prices or payment details are returned. Every member can read it.
+
+## Workspace identity
+
+The person or company behind the workspace (CPF or CNPJ, legal name, address and contact). Both
+methods are for the workspace owner only (other members get `403`) and need an API key or a
+signed-in user session; OAuth applications get `403` whatever their scopes. The data is personal:
+keep it out of logs.
+
+`accounts()->identity(): array` sends `GET /accounts/{accountId}/customer` without query or body:
+
+```php
+[
+    'resource' => 'customer', 'id' => 'identity-id', 'name' => 'Example Clinic',
+    'taxpayer_id' => '12345678000195', 'phone_number' => '48999999999',
+    'email' => 'billing@example.com', 'municipal_inscription' => null,
+    'state_inscription' => 'ISENTO', 'company' => 'Example Clinic LTDA', 'observation' => null,
+    'address' => [
+        'line1' => 'Example Street', 'line2' => null, 'house_number' => '150',
+        'neighborhood' => 'Centro', 'city' => 'São Paulo', 'state' => 'SP', 'postal_code' => '01310000',
+    ],
+    'created_at' => '2026-06-03T03:54:16Z', 'updated_at' => '2026-06-03T03:54:16Z',
+]
+```
+
+Before an identity is saved every field, and every field of `address`, is `null`.
+
+`accounts()->updateIdentity(array $changes): array` sends `PUT` on the same path. The first call
+creates the identity and must send `name`, `taxpayer_id` (CPF, or CNPJ that may be alphanumeric),
+`phone_number`, `email` and `address` (`line1`, `house_number`, `neighborhood`, `postal_code`);
+later calls may send only what changes. `municipal_inscription`, `state_inscription`, `company`
+and the address `line2`, `city` and `state` are optional.
+
+```php
+$client->accounts()->updateIdentity([
+    'name' => 'Example Clinic', 'taxpayer_id' => '12.345.678/0001-95',
+    'phone_number' => '48999999999', 'email' => 'billing@example.com',
+    'address' => [
+        'line1' => 'Example Street', 'house_number' => '123',
+        'neighborhood' => 'Centro', 'postal_code' => '88800-000',
+    ],
+]);
+// Returns the saved identity, shaped as identity() returns it.
+```
+
+An empty `$changes` raises `ValidationException` without a request; a missing or invalid field
+answers `400`.
+
+## Teams
+
+Teams decide which members see which documents and envelopes. An item filed under a team is seen
+by its members (or, for a `sender` team, only by its sender) and by owners; an item with no team is
+seen by the whole workspace. Members get `404` for documents they cannot see, and lists leave them
+out. Only owners manage teams. Plans without Teams answer `403 PlanRestricted` to creating or
+changing a team, adding members and filing under one; listing, removing members, deleting and
+moving out still work. OAuth applications need `teams:read` to list and `teams:write` for the rest.
+
+```php
+$teams = $client->teams()->list();
+// GET /accounts/{accountId}/teams; returns
+// [['id' => 'team-id', 'name' => 'Legal', 'visibility' => 'team', 'member_ids' => ['user-id'],
+//   'created_at' => '2026-12-01T12:00:00Z', 'updated_at' => '2026-12-01T12:00:00Z']]
+
+$team = $client->teams()->create('Legal', TeamResource::VISIBILITY_TEAM);
+// POST /accounts/{accountId}/teams {"name": "Legal", "visibility": "team"}; returns the team.
+// visibility is sent only when given; the server default is "team".
+
+$client->teams()->update('team-id', ['name' => 'Legal & Compliance', 'visibility' => 'sender']);
+// PUT /accounts/{accountId}/teams/team-id; returns the updated team.
+
+$client->teams()->addMembers('team-id', ['user-id']);
+// POST /accounts/{accountId}/teams/team-id/members {"user_ids": ["user-id"]}; returns
+// ['team' => [...], 'credentials' => [['user_id' => 'user-id', 'api_key' => false,
+//   'oauth_grants' => [['id' => 'grant-id', 'client' => 'Example App', 'workspace_wide' => false]]]]]
+// An OAuth application receives an empty credentials list.
+
+$client->teams()->removeMember('team-id', 'user-id');
+// DELETE /accounts/{accountId}/teams/team-id/members/user-id; returns the updated team.
+
+$client->teams()->moveContents('team-id', 'other-team-id'); // or null for no team
+// PUT /accounts/{accountId}/teams/team-id/move {"team_id": "other-team-id"};
+// returns ['documents' => 12, 'envelopes' => 2]. Scheduled sends still go at their time.
+
+$client->teams()->delete('team-id', 'other-team-id'); // '' moves the contents to no team
+// DELETE /accounts/{accountId}/teams/team-id?team_id=other-team-id; returns ['deleted' => true]
+```
+
+`delete()` without a destination sends no query, and a team that still holds documents or
+envelopes answers `409`. Moving into a team needs the Teams plan feature; moving to no team does
+not. Blank team or member IDs and an empty update or member list raise `ValidationException`
+before any request.
+
+## Filing documents and envelopes under a team
+
+```php
+$client->documents()->upload('/path/to/contract.pdf', 'team-id');
+// Multipart parts: file and team_id. Returns the Document with 'team_id' => 'team-id'.
+
+$client->documents()->moveToTeam('document-id', 'team-id'); // null: no team (owners only)
+// PUT /documents/document-id/team {"team_id": "team-id"}; returns the updated Document.
+
+$client->envelopes()->moveToTeam('envelope-id', 'team-id');
+// PUT /accounts/{accountId}/envelopes/envelope-id/team {"team_id": "team-id"};
+// returns the updated envelope; its documents move with it.
+```
+
+An owner moves any item, and to no team. A sender moves their own item into a team they belong to;
+for an envelope, every document it has held must be theirs (`403` otherwise). A document of an
+envelope moves only with its envelope. Template documents accept `team_id` in
+`createFromTemplate()` options.
 
 ## Allowed embed origins
 

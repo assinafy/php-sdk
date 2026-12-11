@@ -93,6 +93,8 @@ class OAuthResource extends AbstractResource
     public const SCOPE_TEMPLATES_WRITE = 'templates:write';
     public const SCOPE_ACCOUNT_READ = 'account:read';
     public const SCOPE_WEBHOOKS_WRITE = 'webhooks:write';
+    public const SCOPE_TEAMS_READ = 'teams:read';
+    public const SCOPE_TEAMS_WRITE = 'teams:write';
     public const SCOPE_OPENID = 'openid';
     public const SCOPE_PROFILE = 'profile';
     public const SCOPE_EMAIL = 'email';
@@ -110,6 +112,8 @@ class OAuthResource extends AbstractResource
         self::SCOPE_TEMPLATES_WRITE,
         self::SCOPE_ACCOUNT_READ,
         self::SCOPE_WEBHOOKS_WRITE,
+        self::SCOPE_TEAMS_READ,
+        self::SCOPE_TEAMS_WRITE,
         self::SCOPE_OPENID,
         self::SCOPE_PROFILE,
         self::SCOPE_EMAIL,

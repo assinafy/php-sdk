@@ -242,10 +242,14 @@ class AssignmentResource extends AbstractResource
      *     Embedded signing supports Email or Whatsapp verification; the API answers 400 for an
      *     embedded DigitalCertificate or IdDocumentFaceMatchBasic signer.
      * @param array<string, mixed> $options
-     *     Optional keys: `entries` (required for collect), `message`, `expires_at`, `copy_receivers`,
+     *     Optional keys: `entries` (required for collect), `message`, `expires_at` (ISO 8601
+     *     date-time or date, Unix seconds, or `null`/`0`/`''` for none), `copy_receiver_ids`
+     *     (workspace signer IDs that receive the signed copy), `reminder` (`daily` or `weekly`
+     *     automatic e-mail reminders, up to 5 per signer; 403 `PlanRestricted` on the free plan),
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
+     *     A `collect` assignment may pass `[]` as `$signers`: the owners of the placed fields sign.
      * @return array<string, mixed> the created assignment
-     * @throws ValidationException on an unknown method, an empty signer list, a `collect`
+     * @throws ValidationException on an unknown method, an empty signer list for `virtual`, a `collect`
      *     assignment without entries, a malformed `expires_at`, non-contiguous steps, a
      *     digital-certificate signer sharing a step with another signer, a digital-certificate
      *     signer on a non-virtual assignment
@@ -256,7 +260,8 @@ class AssignmentResource extends AbstractResource
         string $method = self::METHOD_VIRTUAL,
         #[\SensitiveParameter] array $options = []
     ): array {
-        $payload = $this->creationPayload($signers, $method, $options);
+        // A collect assignment may leave signers out: its signers are the owners of the placed fields.
+        $payload = $this->creationPayload($signers, $method, $options, $method !== self::METHOD_COLLECT);
 
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->post("documents/{$documentId}/assignments", $payload);
@@ -948,33 +953,41 @@ class AssignmentResource extends AbstractResource
     /**
      * @param array<int, array<string, mixed>|string> $signers
      * @param array<string, mixed> $options
+     * @param bool $requireSigners false lets an empty list leave the `signers` key out
      * @return array<string, mixed>
      */
-    private function creationPayload(array $signers, string $method, array $options): array
-    {
+    private function creationPayload(
+        array $signers,
+        string $method,
+        array $options,
+        bool $requireSigners = true
+    ): array {
         $this->assertMethod($method);
-        $this->assertSigners($signers);
+        if ($requireSigners || $signers !== []) {
+            $this->assertSigners($signers);
+        }
         $this->assertDigitalCertificateMethod($method, $signers);
         $options = $this->normalizeListOptions($options);
 
         if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
             throw new ValidationException('Collect assignments require field entries');
         }
-        if (isset($options['expires_at'])) {
-            if (!is_string($options['expires_at'])) {
+        // Unix time (an integer, 0 for none) and an empty string (none) are forwarded as documented.
+        $expiration = $options['expires_at'] ?? null;
+        if ($expiration !== null && $expiration !== '' && !is_int($expiration)) {
+            if (!is_string($expiration)) {
                 throw new ValidationException('Expiration must be an ISO 8601 date-time');
             }
-            $this->assertDateTime($options['expires_at']);
+            $this->assertDateTime($expiration);
         }
 
         unset($options['method'], $options['signers']);
-        return array_merge(
-            [
-                'method' => $method,
-                'signers' => $this->normalizeSigners($signers),
-            ],
-            $options
-        );
+        $payload = ['method' => $method];
+        if ($signers !== []) {
+            $payload['signers'] = $this->normalizeSigners($signers);
+        }
+
+        return array_merge($payload, $options);
     }
 
     private function assertMethod(string $method): void
@@ -1129,13 +1142,15 @@ class AssignmentResource extends AbstractResource
      */
     private function normalizeListOptions(#[\SensitiveParameter] array $options): array
     {
-        if (array_key_exists('copy_receivers', $options)) {
-            $options['copy_receivers'] = $this->stringList(
-                $options['copy_receivers'],
-                'Copy receiver IDs must be non-empty strings',
-                null,
-                'Copy receivers must be an array of signer IDs'
-            );
+        foreach (['copy_receiver_ids', 'copy_receivers'] as $key) {
+            if (array_key_exists($key, $options)) {
+                $options[$key] = $this->stringList(
+                    $options[$key],
+                    'Copy receiver IDs must be non-empty strings',
+                    null,
+                    'Copy receivers must be an array of signer IDs'
+                );
+            }
         }
 
         if (array_key_exists('entries', $options)) {

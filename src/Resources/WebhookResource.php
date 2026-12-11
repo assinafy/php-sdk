@@ -40,9 +40,13 @@ class WebhookResource extends AbstractResource
     public const EVENT_DOCUMENT_EXPIRING = 'document_expiring';
     /** Signing deadline passed with signatures missing; the document is now `expired`. No payload. */
     public const EVENT_DOCUMENT_EXPIRED = 'document_expired';
-    /** A resend reminder went out; one event per notification method, named in `notification_method`. */
+    /** A manual or automatic reminder went out; one event per notification method, named in `notification_method`. */
     public const EVENT_SIGNATURE_REMINDER_SENT = 'signature_reminder_sent';
-    /** WhatsApp reported an invitation or reminder undeliverable; payload carries the number used. */
+    /** An e-mailed invitation or reminder reached the signer's mailbox. Not listed in document activities. */
+    public const EVENT_SIGNATURE_REQUEST_DELIVERED = 'signature_request_delivered';
+    /** An e-mailed invitation or reminder was opened (approximate). Not listed in document activities. */
+    public const EVENT_SIGNATURE_REQUEST_OPENED = 'signature_request_opened';
+    /** WhatsApp or the e-mail service reported an invitation or reminder undeliverable (bounce, rejection or spam). */
     public const EVENT_SIGNATURE_REQUEST_DELIVERY_FAILED = 'signature_request_delivery_failed';
     public const EVENT_SIGNER_CREATED = 'signer_created';
     public const EVENT_SIGNER_EMAIL_VERIFIED = 'signer_email_verified';

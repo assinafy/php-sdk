@@ -40,6 +40,7 @@ assinafy-php-sdk/
 │   │   ├── SignerResource.php
 │   │   ├── SignerSessionResource.php
 │   │   ├── TagResource.php
+│   │   ├── TeamResource.php
 │   │   ├── TemplateResource.php
 │   │   ├── UserResource.php
 │   │   └── WebhookResource.php
@@ -129,7 +130,7 @@ Each resource extends `AbstractResource`, which centralizes account paths, path-
 
 | Accessor | Responsibility |
 |---|---|
-| `accounts()` | Account discovery and management, branding, and account statistics |
+| `accounts()` | Account discovery and management, branding, workspace identity, usage, and account statistics |
 | `assignments()` | Signature requests and Email/WhatsApp/DigitalCertificate/biometric estimates, identity reviews/evidence, resend, expiration resets, and WhatsApp history |
 | `contracts()` | Document contract terms, amendment families, renewals, and terminations |
 | `documents()` | Document upload, retrieval, search, downloads (including `pades`), tags, verification, and template-driven creation |
@@ -138,9 +139,10 @@ Each resource extends `AbstractResource`, which centralizes account paths, path-
 | `fields()` | Field definitions, validation, and the global field-type catalog |
 | `oauth()` | Marketplace PKCE transactions, callback validation, token exchange/refresh, revocation, userinfo, and RFC 8414/9728 discovery |
 | `signers()` | Workspace signer CRUD (including `government_id` update), email lookup, and explicit-country-code E.164 normalization |
-| `signerSession()` | End-signer identity, OTP and consented biometric capture, data confirmation, signature image, signing, and decline operations |
+| `signerSession()` | End-signer identity, language, OTP and consented biometric capture, data confirmation, signature image, signing, and decline operations |
 | `signerDocuments()` | End-signer document lookup, search, bulk actions, and downloads |
 | `tags()` | Account tag CRUD |
+| `teams()` | Team visibility groups, membership, and moving what a team holds |
 | `templates()` | Template upload, polling, retrieval, update, deletion, and page downloads |
 | `users()` | Authenticated user profile plus published notification preferences and cross-account statistics |
 | `webhooks()` | Endpoints, signing secrets, legacy subscription, event types, delivery history, and retry |

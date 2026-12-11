@@ -3,6 +3,26 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.2.0] - 2026-12-11
+
+### Added
+
+- Manage teams that decide who sees each document and envelope through `teams()`: list, create, update, delete, add or remove members, and move everything a team holds.
+- File documents and envelopes under a team with `documents()->moveToTeam()`, `envelopes()->moveToTeam()` and the optional team argument of `documents()->upload()`.
+- Read and save the workspace's identity (CPF or CNPJ, legal name, address and contact) with `accounts()->identity()` and `accounts()->updateIdentity()`.
+- Let a signer choose the signing-page language with `signerSession()->setLanguage()`.
+- Keep a document that already has an assignment with `documents()->delete($documentId, unassignedOnly: true)`.
+- Webhook event constants for e-mail delivery and opening (`signature_request_delivered`, `signature_request_opened`) and the `teams:read` and `teams:write` OAuth scopes.
+
+### Fixed
+
+- Accept the documented `event` and `-event` activity orderings for documents and envelopes.
+- Accept Unix-second, zero and empty expirations on assignment creation, and collect assignments that leave signers to their placed fields.
+- Send `copy_receiver_ids` as a JSON list.
+- Keep a query string written directly into a request path.
+- Ignore `Retry-After` values that are neither seconds nor an HTTP date.
+- Keep signer access codes and response headers out of exception traces.
+
 ## [3.1.0] - 2026-12-08
 
 ### Added

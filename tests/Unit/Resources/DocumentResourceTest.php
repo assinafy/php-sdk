@@ -374,6 +374,20 @@ final class DocumentResourceTest extends TestCase
         $call = $this->http->lastCall();
         $this->assertSame('DELETE', $call['method']);
         $this->assertSame('documents/doc1', $call['uri']);
+        $this->assertSame([], $call['query']);
+
+        $this->http->queueJson(200, []);
+        $this->documents->delete('doc1', true);
+        $this->assertSame(['unassigned_only' => 'true'], $this->http->lastCall()['query']);
+    }
+
+    public function testActivitiesAcceptEventOrdering(): void
+    {
+        foreach (['event', '-event'] as $sort) {
+            $this->http->queueJson(200, []);
+            $this->documents->activitiesPage('doc1', 1, 20, $sort);
+            $this->assertSame($sort, $this->http->lastCall()['query']['sort']);
+        }
     }
 
     public function testCancelKeepsTheDocumentAndUnwrapsIt(): void

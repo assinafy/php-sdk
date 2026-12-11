@@ -126,10 +126,7 @@ class GuzzleHttpClient implements HttpClientInterface
         #[\SensitiveParameter] array $params = [],
         #[\SensitiveParameter] array $headers = []
     ): Response {
-        return $this->request('GET', $uri, [
-            'query' => $params,
-            'headers' => $headers,
-        ]);
+        return $this->request('GET', $uri, $this->withOptionalQuery(['headers' => $headers], $params));
     }
 
     /** {@inheritDoc} */
@@ -234,11 +231,10 @@ class GuzzleHttpClient implements HttpClientInterface
         #[\SensitiveParameter] array $query = [],
         #[\SensitiveParameter] array $headers = []
     ): Response {
-        return $this->request('POST', $uri, [
-            'query' => $query,
+        return $this->request('POST', $uri, $this->withOptionalQuery([
             'body' => $body,
             'headers' => self::withHeader($headers, 'Content-Type', $contentType),
-        ]);
+        ], $query));
     }
 
     /**
@@ -286,7 +282,7 @@ class GuzzleHttpClient implements HttpClientInterface
     private function request(
         string $method,
         #[\SensitiveParameter] string $uri,
-        #[\SensitiveParameter] array $options = []
+        #[\SensitiveParameter] array $options
     ): Response {
         $path = parse_url($uri, PHP_URL_PATH);
         if (
@@ -531,6 +527,7 @@ class GuzzleHttpClient implements HttpClientInterface
                 'POST signers/identity-verification',
                 'PUT signers/accept-terms',
                 'PUT signers/stop-reminders',
+                'PUT signers/language',
                 'PUT signers/documents/sign-multiple',
                 'PUT signers/documents/decline-multiple',
             ], true)

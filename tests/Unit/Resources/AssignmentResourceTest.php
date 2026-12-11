@@ -109,6 +109,40 @@ final class AssignmentResourceTest extends TestCase
         $this->assertSame(['copy-1'], $body['copy_receivers']);
     }
 
+    public function testCreateForwardsDocumentedExpirationsCopyReceiverIdsAndReminders(): void
+    {
+        foreach ([1800000000, 0, '', null, '2026-12-31'] as $expiration) {
+            $this->http->queueJson(200, ['id' => 'assignment']);
+            $this->assignments->create('doc', ['signer'], 'virtual', [
+                'expires_at' => $expiration, 'copy_receiver_ids' => [4 => 'copy'], 'reminder' => 'weekly',
+            ]);
+            $body = $this->http->lastCall()['body'];
+            $this->assertSame($expiration, $body['expires_at']);
+            $this->assertSame(['copy'], $body['copy_receiver_ids']);
+            $this->assertSame('weekly', $body['reminder']);
+        }
+
+        foreach ([1.5, ['2026-12-31'], 'next week'] as $invalid) {
+            try {
+                $this->assignments->create('doc', ['signer'], 'virtual', ['expires_at' => $invalid]);
+                $this->fail('Invalid expiration accepted');
+            } catch (ValidationException) {
+                $this->assertCount(5, $this->http->calls);
+            }
+        }
+    }
+
+    public function testCollectAssignmentMayLeaveSignersToThePlacedFields(): void
+    {
+        $entries = [['page_id' => 'page', 'fields' => [['signer_id' => 'signer', 'field_id' => 'field']]]];
+        $this->http->queueJson(200, ['id' => 'assignment']);
+        $this->assignments->create('doc', [], 'collect', ['entries' => $entries]);
+        $this->assertSame(['method' => 'collect', 'entries' => $entries], $this->http->lastCall()['body']);
+
+        $this->expectException(ValidationException::class);
+        $this->assignments->create('doc', [], 'virtual');
+    }
+
     public function testCreateRejectsMultipleNotificationMethods(): void
     {
         $this->expectException(ValidationException::class);

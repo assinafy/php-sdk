@@ -325,6 +325,8 @@ final class WebhookResourceTest extends TestCase
             'signature_request_delivery_failed',
             WebhookResource::EVENT_SIGNATURE_REQUEST_DELIVERY_FAILED
         );
+        $this->assertSame('signature_request_delivered', WebhookResource::EVENT_SIGNATURE_REQUEST_DELIVERED);
+        $this->assertSame('signature_request_opened', WebhookResource::EVENT_SIGNATURE_REQUEST_OPENED);
     }
 
     public function testContractEventConstantsMatchThePublishedIds(): void

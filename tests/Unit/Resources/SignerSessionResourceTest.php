@@ -104,6 +104,18 @@ final class SignerSessionResourceTest extends TestCase
         $this->assertSame(['signer-access-code' => 'CODE'], $call['query']);
     }
 
+    public function testSetLanguage(): void
+    {
+        $this->http->queueJson(200, ['language' => 'en']);
+        $this->assertSame(['language' => 'en'], $this->session->setLanguage('CODE', 'en-US'));
+
+        $call = $this->http->lastCall();
+        $this->assertSame('PUT', $call['method']);
+        $this->assertSame('signers/language', $call['uri']);
+        $this->assertSame(['language' => 'en-US'], $call['body']);
+        $this->assertSame(['signer-access-code' => 'CODE'], $call['query']);
+    }
+
     public function testVerifyCode(): void
     {
         $this->http->queueJson(200, ['message' => 'ok']);

@@ -98,9 +98,17 @@ class ApiException extends AssinafyException
             return (int) $value;
         }
 
-        $timestamp = $value === '' ? false : strtotime($value);
+        // HTTP-date (RFC 9110 §5.6.7) always starts with a day name and is always GMT.
+        if (preg_match('/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i', $value) !== 1) {
+            return null;
+        }
+        try {
+            $timestamp = (new \DateTimeImmutable($value, new \DateTimeZone('UTC')))->getTimestamp();
+        } catch (\Exception) {
+            return null;
+        }
 
-        return $timestamp === false ? null : max(0, $timestamp - time());
+        return max(0, $timestamp - time());
     }
 
     /**
@@ -135,7 +143,7 @@ class ApiException extends AssinafyException
         int $statusCode,
         #[\SensitiveParameter] array $responseData,
         ?\Throwable $previous = null,
-        array $responseHeaders = []
+        #[\SensitiveParameter] array $responseHeaders = []
     ): self {
         $message = $responseData['message'] ?? $responseData['error'] ?? 'API request failed';
 

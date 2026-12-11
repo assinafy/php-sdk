@@ -260,13 +260,13 @@ abstract class AbstractResource
     }
 
     /**
-     * Pagination plus the activity `sort`, which accepts only `id` and `-id`.
+     * Pagination plus the activity `sort`: `-id` (newest first), `id`, or `event`/`-event` by event name.
      *
      * @return array<string, scalar>
      */
     protected function activityQuery(int $page, int $perPage, string $sort, string $invalidMessage): array
     {
-        if (!in_array($sort, ['id', '-id'], true)) {
+        if (!in_array($sort, ['id', '-id', 'event', '-event'], true)) {
             throw new ValidationException($invalidMessage);
         }
 
@@ -329,6 +329,21 @@ abstract class AbstractResource
         return 'documents/' . $this->pathSegment($documentId, 'document ID')
             . '/assignments/' . $this->pathSegment($assignmentId, 'assignment ID')
             . '/signers/' . $this->pathSegment($signerId, 'signer ID');
+    }
+
+    /**
+     * The `{team_id}` body of the team move routes: a team ID, or null for no team.
+     *
+     * @return array{team_id: string|null}
+     * @throws ValidationException for an empty string, which the API refuses in place of null
+     */
+    protected function teamBody(?string $teamId): array
+    {
+        if ($teamId !== null && trim($teamId) === '') {
+            throw new ValidationException('Team ID cannot be empty; pass null for no team');
+        }
+
+        return ['team_id' => $teamId];
     }
 
     /** @return array<string, string> the `Idempotency-Key` header, or none */
