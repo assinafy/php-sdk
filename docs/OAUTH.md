@@ -137,12 +137,16 @@ pass no issuer, `authorizationServerMetadata()` and `startAuthorization()` use
 
 ## Permissions (scopes)
 
+Check the selected issuer’s `scopes_supported` before offering optional features such as Teams.
+The SDK constants describe the published scopes. Grant availability depends on the issuer and
+the user’s permissions.
+
 | Constant | Scope | Lets your app |
 | --- | --- | --- |
 | `SCOPE_DOCUMENTS_READ` | `documents:read` | Read documents, contract terms, signers, assignments, activity, WhatsApp notifications, webhook event types and delivery history |
 | `SCOPE_DOCUMENTS_WRITE` | `documents:write` | Create documents, send them for signature, and update, renew, or terminate contract terms |
 | `SCOPE_TEMPLATES_READ` | `templates:read` | Read templates |
-| `SCOPE_TEMPLATES_WRITE` | `templates:write` | Create and change templates |
+| `SCOPE_TEMPLATES_WRITE` | `templates:write` | Create, change and move templates between teams |
 | `SCOPE_ACCOUNT_READ` | `account:read` | Read the workspace's profile, theme and logo, its document KPIs (stats), its webhook subscription and endpoints, and which signing features it can use |
 | `SCOPE_WEBHOOKS_WRITE` | `webhooks:write` | Change the workspace's webhook subscription (delivery URL, events, contact email), deactivate it, manage webhook endpoints, get a new signing secret for one (by turning signing on or rotating it), and re-send a delivery (Retry Webhook Dispatch) |
 | `SCOPE_TEAMS_READ` | `teams:read` | List the workspace's teams |

@@ -84,7 +84,7 @@ class AccountResource extends AbstractResource
      * Retrieve the account this client is configured against.
      * Optional query: ['expand' => 'signing_features'] adds the available signing features
      * (DigitalCertificate, VerificationIdDocumentFaceMatchBasic, WhatsappNotification,
-     * VerificationBypass and Embed booleans). OAuth requires account:read.
+     * VerificationBypass, Embed and Teams booleans). OAuth requires account:read.
      * `GET /accounts/{account_id}`
      *
      * Request: path parameters shown above; no request body.
@@ -100,6 +100,7 @@ class AccountResource extends AbstractResource
      *     'notification_sender_type' => 'User',
      *     'roles' => ['owner'],
      *     'is_delete_allowed' => true,
+     *     'require_mfa' => false,
      *     'limits' => ['webhook_endpoints' => 1],
      *     'created_at' => '2026-08-28T15:13:43Z',
      * ]
@@ -116,7 +117,7 @@ class AccountResource extends AbstractResource
     {
         $response = $this->httpClient->get(
             $this->accountPath(),
-            $expand === null ? [] : ['expand' => $expand]
+            $this->expandQuery($expand)
         );
 
         return $this->data($response);
@@ -376,12 +377,12 @@ class AccountResource extends AbstractResource
      * Update the configured account.
      * `PUT /accounts/{account_id}`
      *
-     * Both fields are optional; send only what you want to change. Omitted keys are left
+     * Use an API key or user-session Bearer. Only owners can change require_mfa. Omitted keys are left
      * untouched, so this is a partial update despite the `PUT` verb.
      *
      * Request body (at least one key required):
      * ```
-     * ['name' => 'Acme Holdings', 'notification_sender_type' => 'Account']
+     * ['name' => 'Acme Holdings', 'notification_sender_type' => 'Account', 'require_mfa' => true]
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -390,6 +391,7 @@ class AccountResource extends AbstractResource
      *     'resource' => 'account',
      *     'id' => 'account-id',
      *     'name' => 'Acme Holdings',
+     *     'require_mfa' => true,
      *     'primary_color' => null,
      *     'secondary_color' => null,
      *     'notification_sender_type' => 'Account',
@@ -400,11 +402,16 @@ class AccountResource extends AbstractResource
      * ```
      *
      * @param string|null $notificationSenderType one of the `NOTIFICATION_SENDER_*` constants
+     * @param bool|null $requireMfa Require two-factor login in Assinafy apps. Null leaves the policy unchanged.
+     * @throws \Assinafy\SDK\Exceptions\ApiException 409 OwnerMfaRequired if the enabling owner lacks MFA
      * @return array<string, mixed> the updated account
      * @throws ValidationException when nothing was supplied to update
      */
-    public function update(?string $name = null, ?string $notificationSenderType = null): array
-    {
+    public function update(
+        ?string $name = null,
+        ?string $notificationSenderType = null,
+        ?bool $requireMfa = null
+    ): array {
         $payload = [];
 
         if ($name !== null) {
@@ -419,6 +426,10 @@ class AccountResource extends AbstractResource
         if ($notificationSenderType !== null) {
             self::assertNotificationSenderType($notificationSenderType);
             $payload['notification_sender_type'] = $notificationSenderType;
+        }
+
+        if ($requireMfa !== null) {
+            $payload['require_mfa'] = $requireMfa;
         }
 
         if ($payload === []) {

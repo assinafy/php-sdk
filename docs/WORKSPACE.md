@@ -14,11 +14,11 @@ API key/user-session authentication or OAuth `account:read` is required. The exp
 [
     'resource' => 'account', 'id' => 'account-id', 'name' => 'Example workspace',
     'primary_color' => null, 'secondary_color' => null, 'notification_sender_type' => 'User',
-    'roles' => ['owner'], 'is_delete_allowed' => true,
+    'roles' => ['owner'], 'is_delete_allowed' => true, 'require_mfa' => false,
     'limits' => ['webhook_endpoints' => 3],
     'signing_features' => [
         'DigitalCertificate' => true, 'VerificationIdDocumentFaceMatchBasic' => true,
-        'WhatsappNotification' => true, 'VerificationBypass' => false, 'Embed' => true,
+        'WhatsappNotification' => true, 'VerificationBypass' => false, 'Embed' => true, 'Teams' => true,
     ],
     'created_at' => '2026-11-04T12:05:00Z',
 ]
@@ -96,10 +96,29 @@ $client->accounts()->updateIdentity([
 An empty `$changes` raises `ValidationException` without a request; a missing or invalid field
 answers `400`.
 
+## Workspace login policy
+
+An owner using an API key or user session can pass `requireMfa` to `accounts()->update()`.
+The policy covers logins in the dashboard and Assinafy apps. API keys and marketplace tokens
+continue to work. Enabling requires MFA on the owner's own account (`409 OwnerMfaRequired`).
+Members without MFA must enroll before they can open the workspace. Omit the argument to keep
+the current policy. An explicit `false` disables the requirement.
+
+```php
+$account = $client->accounts()->update(requireMfa: true);
+// PUT /accounts/{accountId} with {"require_mfa":true}
+[
+    'resource' => 'account', 'id' => 'account-id', 'name' => 'Example workspace',
+    'primary_color' => null, 'secondary_color' => null, 'notification_sender_type' => 'User',
+    'roles' => ['owner'], 'is_delete_allowed' => true, 'require_mfa' => true,
+    'created_at' => '2026-11-04T12:05:00Z',
+];
+```
+
 ## Teams
 
 Teams decide which members see which documents and envelopes. An item filed under a team is seen
-by its members (or, for a `sender` team, only by its sender) and by owners; an item with no team is
+by its members (or, for a `sender` team, only by its sender) and by owners and its creator. An item with no team is
 seen by the whole workspace. Members get `404` for documents they cannot see, and lists leave them
 out. Only owners manage teams. Plans without Teams answer `403 PlanRestricted` to creating or
 changing a team, adding members and filing under one; listing, removing members, deleting and
@@ -129,7 +148,7 @@ $client->teams()->removeMember('team-id', 'user-id');
 
 $client->teams()->moveContents('team-id', 'other-team-id'); // or null for no team
 // PUT /accounts/{accountId}/teams/team-id/move {"team_id": "other-team-id"};
-// returns ['documents' => 12, 'envelopes' => 2]. Scheduled sends still go at their time.
+// returns ['documents' => 12, 'envelopes' => 2, 'templates' => 3]. Scheduled sends still go at their time.
 
 $client->teams()->delete('team-id', 'other-team-id'); // '' moves the contents to no team
 // DELETE /accounts/{accountId}/teams/team-id?team_id=other-team-id; returns ['deleted' => true]
@@ -156,8 +175,24 @@ $client->envelopes()->moveToTeam('envelope-id', 'team-id');
 
 An owner moves any item, and to no team. A sender moves their own item into a team they belong to;
 for an envelope, every document it has held must be theirs (`403` otherwise). A document of an
-envelope moves only with its envelope. Template documents accept `team_id` in
-`createFromTemplate()` options.
+envelope moves only with its envelope.
+
+```php
+$template = $client->templates()->moveToTeam('template-id', 'team-id');
+// PUT /accounts/{accountId}/templates/template-id/team with {"team_id":"team-id"}
+[
+    'resource' => 'template', 'id' => 'template-id', 'team_id' => 'team-id',
+    'name' => 'Agreement', 'document_name' => 'Agreement', 'status' => 'Ready',
+    'message' => null, 'roles' => [], 'pages' => [], 'tags' => [], 'default_document_tags' => [],
+    'created_at' => '2026-11-04T12:05:00Z', 'updated_at' => '2026-11-04T12:06:00Z',
+];
+```
+
+Use a workspace credential with `templates:write` for OAuth. A creator may move a template into
+a team they belong to. Owners can move any template and pass null to clear the team. Every team
+member sees its templates even under `sender` visibility. Existing documents stay in place.
+New documents inherit the template's team. Omit `team_id` in `createFromTemplate()` or supply
+that same ID. A different team returns 400.
 
 ## Allowed embed origins
 

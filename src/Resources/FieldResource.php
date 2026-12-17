@@ -13,8 +13,8 @@ use Assinafy\SDK\Exceptions\ValidationException;
  * Field definitions describe the inputs (text, CPF, e-mail, date, …) that can be
  * placed on a document when building a `collect` assignment. The `validate` and
  * `validateMultiple` endpoints accept workspace credentials or a signer access code.
- * With `$signerAccessCode` the signer code travels in the query alongside the client's
- * workspace credential; the API then applies the signer's rules (400 before the signer's
+ * With `$signerAccessCode` the query carries only the signer code for authentication.
+ * The API then applies the signer's rules (400 before the signer's
  * step, 410 once their access closed).
  *
  * @see https://api.assinafy.com.br/v1/docs
@@ -60,7 +60,8 @@ class FieldResource extends AbstractResource
      *
      * @param string               $type    field type code (see {@see types()})
      * @param string               $name    label shown for the input
-     * @param array<string, mixed> $options optional `regex` and `is_required`
+     * @param array<string, mixed> $options optional regex, is_required, is_active and, for choice,
+     *     ['choices' => ['Monthly', 'Annual'], 'display' => 'radio'] (default menu)
      * @return array<string, mixed> the created field definition
      *
      * @throws ValidationException when type or name is empty
@@ -77,7 +78,7 @@ class FieldResource extends AbstractResource
         unset($options['type'], $options['name']);
         $payload = array_merge(['type' => $type, 'name' => $name], $options);
 
-        $response = $this->httpClient->post($this->accountPath('fields'), $payload);
+        $response = $this->httpClient->post($this->accountPath('fields'), self::fieldPayload($payload));
 
         return $this->data($response);
     }
@@ -178,7 +179,8 @@ class FieldResource extends AbstractResource
      * Update a field definition.
      * `PUT /accounts/{account_id}/fields/{field_id}`
      *
-     * `type` is immutable — create a new field instead of retyping one. Setting
+     * Standard fields cannot change. Other predefined fields allow only is_active and is_required.
+     * Placed fields cannot change into or out of choice or checkbox. Setting
      * `is_active => false` retires a field from the picker without breaking documents that
      * already use it; that is the graceful alternative to {@see self::delete()}.
      *
@@ -204,7 +206,7 @@ class FieldResource extends AbstractResource
      * ]
      * ```
      *
-     * @param array<string, mixed> $data subset of `{ name, regex, is_active }`
+     * @param array<string, mixed> $data subset of name, type, regex, is_active, is_required, choices and display
      * @return array<string, mixed> the updated field definition
      * @throws ValidationException when `$data` is empty or `$fieldId` is empty
      */
@@ -215,9 +217,22 @@ class FieldResource extends AbstractResource
         }
 
         $fieldId = $this->pathSegment($fieldId, 'field ID');
-        $response = $this->httpClient->put($this->accountPath("fields/{$fieldId}"), $data);
+        $response = $this->httpClient->put($this->accountPath("fields/{$fieldId}"), self::fieldPayload($data));
 
         return $this->data($response);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    private static function fieldPayload(array $data): array
+    {
+        if (is_array($data['choices'] ?? null)) {
+            $data['choices'] = array_values($data['choices']);
+        }
+
+        return $data;
     }
 
     /**

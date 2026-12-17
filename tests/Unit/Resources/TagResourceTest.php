@@ -21,6 +21,21 @@ final class TagResourceTest extends TestCase
         $this->tags = new TagResource($this->http, new Configuration('key', 'acc'));
     }
 
+    public function testTagUsageExpansionIsAQueryOnReadsAndWrites(): void
+    {
+        $expand = 'in_use,documents_count';
+        $tag = ['id' => 'tag', 'in_use' => false, 'documents_count' => 0];
+        $this->http->queueJson(200, [$tag])->queueJson(200, $tag)->queueJson(200, $tag);
+        self::assertSame([$tag], $this->tags->list('Legal', $expand));
+        self::assertSame($tag, $this->tags->create('Legal', expand: $expand));
+        self::assertSame($tag, $this->tags->update('tag', ['color' => null], $expand));
+        self::assertSame('Legal', $this->http->calls[0]['query']['search']);
+        foreach ($this->http->calls as $call) {
+            self::assertSame($expand, $call['query']['expand']);
+            self::assertArrayNotHasKey('expand', $call['body'] ?? []);
+        }
+    }
+
     public function testListUnwrapsDataAndOmitsEmptySearch(): void
     {
         $this->http->queueJson(200, [['id' => 't1', 'name' => 'Contracts']]);

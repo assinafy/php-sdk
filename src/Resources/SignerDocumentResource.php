@@ -504,19 +504,24 @@ class SignerDocumentResource extends AbstractResource
      * []
      * ```
      *
+     * @param bool $scrolledToEnd Send scrolled_to_end=true only after the signer reaches the end of
+     *     every listed document. A missing required declaration returns 400 ScrollToEndRequired.
      * @param array<int, string> $documentIds documents to sign; re-indexed so a filtered
      *     PHP array still encodes as a JSON list
      * @return array<array-key, mixed>
      *
      * @throws ValidationException when no document IDs are provided, or the access code is blank
      */
-    public function signMultiple(#[\SensitiveParameter] string $accessCode, array $documentIds): array
-    {
+    public function signMultiple(
+        #[\SensitiveParameter] string $accessCode,
+        array $documentIds,
+        bool $scrolledToEnd = false
+    ): array {
         $response = $this->httpClient->put(
             'signers/documents/sign-multiple',
             ['document_ids' => $this->stringList($documentIds, 'Document IDs must be non-empty strings', 'At least one document ID is required')],
             [],
-            $this->accessCodeQuery($accessCode)
+            $this->accessCodeQuery($accessCode, $scrolledToEnd)
         );
 
         return $this->data($response);

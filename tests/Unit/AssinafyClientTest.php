@@ -219,6 +219,26 @@ final class AssinafyClientTest extends TestCase
         ]], $http->lastCall()['body']['signers']);
     }
 
+    public function testUploadAllowsOneContactToSignInTwoCapacities(): void
+    {
+        $http = new FakeHttpClient();
+        $client = new AssinafyClient(new Configuration('k', 'a'), $http);
+        $pdf = sys_get_temp_dir() . '/' . bin2hex(random_bytes(8)) . '.pdf';
+        file_put_contents($pdf, "%PDF-1.4\n%%EOF\n");
+        try {
+            foreach (['Email', 'DigitalCertificate'] as $method) {
+                $signer = ['id' => 'contact', 'verification_method' => $method];
+                $pair = [$signer + ['sign_as' => 'Party'], $signer + ['sign_as' => 'Witness']];
+                $http->queueJson(200, ['id' => 'doc'])->queueJson(200, ['id' => 'assignment']);
+                $result = $client->uploadAndRequestSignatures($pdf, $pair, waitForReady: false);
+                self::assertSame($pair, $http->lastCall()['body']['signers']);
+                self::assertSame(['contact', 'contact'], $result['signer_ids']);
+            }
+        } finally {
+            unlink($pdf);
+        }
+    }
+
     public function testUploadWorkflowPreservesEmbeddedSigner(): void
     {
         $http = new FakeHttpClient();
@@ -291,7 +311,14 @@ final class AssinafyClientTest extends TestCase
 
     public function testUploadWorkflowPrevalidatesAllAssignmentAndContactOptions(): void
     {
+        $party = ['id' => 'contact', 'sign_as' => 'Party'];
+        $witness = ['id' => 'contact', 'sign_as' => 'Witness'];
         $cases = [
+            [$party, $party],
+            [$party, $witness, ['id' => 'contact', 'sign_as' => 'Sign']],
+            [$party, $witness + ['verification_method' => 'Whatsapp']],
+            [$party, $witness + ['embedded' => true]],
+            [$party + ['step' => 1], $witness + ['step' => 2]],
             ['   '],
             [['id' => 'signer', 'sign_as' => 'witness']],
             [['full_name' => 'Name', 'email' => 'valid@example.test', 'verification_method' => 'SMS']],

@@ -498,6 +498,9 @@ class AssinafyClient
      * failure does not roll back objects created by earlier steps; use separate calls when
      * each ID must be saved for recovery.
      *
+     * One existing contact can appear twice with distinct explicit sign_as values and identical
+     * delivery, verification, step and embedding settings. signer_ids retains both entries.
+     *
      * @param array<int, string|array<string, mixed>> $signers
      * @return array{document: array<string, mixed>, assignment: array<string, mixed>, signer_ids: array<int, string>}
      * @throws \InvalidArgumentException on an invalid signer description or expiration
@@ -635,6 +638,8 @@ class AssinafyClient
         $digitalCertificateSteps = [];
         foreach ($signers as $signer) {
             $reference = null;
+            $capacity = null;
+            $settings = [];
             $step = 1;
             if (is_string($signer)) {
                 if (trim($signer) === '') {
@@ -679,6 +684,10 @@ class AssinafyClient
                     $steps[] = $signer['step'];
                     $step = (int) $signer['step'];
                 }
+                if (is_string($id) && trim($id) !== '' && isset($signer['sign_as'])) {
+                    $capacity = $signer['sign_as'];
+                    $settings = [$step, (bool) ($signer['embedded'] ?? false), $contactRequirements];
+                }
                 if ($contactRequirements['digital_certificate']) {
                     $digitalCertificateSteps[] = $step;
                 }
@@ -717,10 +726,16 @@ class AssinafyClient
             }
 
             if ($reference !== null && isset($references[$reference])) {
-                throw new \InvalidArgumentException('Duplicate signer entries are not allowed');
+                [$previous, $firstSettings] = $references[$reference];
+                if ($capacity === null || $previous === null || $previous === $capacity || $settings !== $firstSettings) {
+                    throw new \InvalidArgumentException('Duplicate signer entries are not allowed');
+                }
+                // A second capacity completes the pair without adding another signer to this step.
+                $references[$reference] = [null, []];
+                continue;
             }
             if ($reference !== null) {
-                $references[$reference] = true;
+                $references[$reference] = [$capacity, $settings];
             }
             $stepCounts[$step] = ($stepCounts[$step] ?? 0) + 1;
         }
@@ -750,7 +765,7 @@ class AssinafyClient
 
     /**
      * @param array<string, mixed> $signer
-     * @return array{email: bool, phone: bool, digital_certificate: bool, identity_document: bool}
+     * @return array{email: bool, phone: bool, digital_certificate: bool, identity_document: bool, channels: array<int, mixed>}
      */
     private function validateWorkflowSignerOptions(#[\SensitiveParameter] array $signer): array
     {
@@ -815,6 +830,7 @@ class AssinafyClient
         }
 
         return [
+            'channels' => $notificationChannels,
             'email' => $verification === AssignmentResource::VERIFICATION_EMAIL
                 || in_array(AssignmentResource::NOTIFICATION_EMAIL, $notificationChannels, true),
             'phone' => $verification === AssignmentResource::VERIFICATION_WHATSAPP

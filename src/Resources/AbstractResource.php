@@ -182,10 +182,12 @@ abstract class AbstractResource
     }
 
     /**
-     * @return array{signer-access-code: string}|array{}
+     * @return array{signer-access-code: string, scrolled_to_end?: string}|array{}
      */
-    protected function accessCodeQuery(#[\SensitiveParameter] ?string $accessCode): array
-    {
+    protected function accessCodeQuery(
+        #[\SensitiveParameter] ?string $accessCode,
+        bool $scrolledToEnd = false
+    ): array {
         if ($accessCode === null) {
             return [];
         }
@@ -194,7 +196,18 @@ abstract class AbstractResource
             throw new ValidationException('Signer access code cannot be empty');
         }
 
-        return ['signer-access-code' => $accessCode];
+        $query = ['signer-access-code' => $accessCode];
+        if ($scrolledToEnd) {
+            $query['scrolled_to_end'] = 'true';
+        }
+
+        return $query;
+    }
+
+    /** @return array{expand?: string} */
+    protected function expandQuery(?string $expand): array
+    {
+        return $expand === null ? [] : ['expand' => $expand];
     }
 
     /**

@@ -50,7 +50,7 @@ $document = $client->documents()->waitUntilReady($documentId);
 $client->documents()->rename($documentId, 'Contrato de serviços.pdf');
 
 // 2. Reutilize ou crie o signatário.
-$email = 'signer@example.com';
+$email = (string) getenv('ASSINAFY_SIGNER_EMAIL');
 $signer = $client->signers()->findByEmail($email)
     ?? $client->signers()->create('Signatário de exemplo', $email);
 $signerId = $signer['id'];
@@ -123,11 +123,18 @@ ambos seleciona Email. Etapas, quando usadas, devem ser contíguas a partir de 1
 nomeie a pessoa como representante; um CNPJ exige e-CNPJ da empresa. A extensão Web PKI conclui a
 assinatura; o resultado qualificado é `pades` e `signerSession()->sign()` não executa esse protocolo.
 O custo do certificado digital vem de `estimateCost()`, além da notificação, e não funciona em
-`collect`. Biometria permanece CPF-only; preserve e proteja a URL de captura com fragmento `#t=`.
+`collect`. A biometria exige CPF. Preserve e proteja a URL de captura com fragmento `#t=`.
+
+Para exigir a rolagem até o fim, envie `['require_scroll_to_end' => true]` nas opções da atribuição.
+Consulte `currentDocument($accessCode, expand: 'require_scroll_to_end')` e passe `scrolledToEnd: true`
+a `sign()` somente quando o signatário tiver rolado até o fim. Em `signMultiple()`, a declaração vale
+para todos os documentos. Veja [como assinar em duas qualidades](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
+com o mesmo contato e uma única assinatura.
 
 Em `collect`, obtenha campos com `fields()->list(includeStandard: true)` e envie `entries` com
 `page_id`, `signer_id`, `field_id` e `display_settings`. Os valores finais usam `itemId`, `fieldId`,
 `pageId` e `value`. Salve imagens `signature` e `initial` antes de assinar, mesmo sem campo de rubrica.
+Use um booleano em `checkbox` e o texto exato da opção em `choice`.
 As coordenadas são pixels da imagem da página a 150 DPI.
 
 Templates criados pela API começam com função Editor. Configure funções e campos na interface web,
@@ -149,7 +156,7 @@ também cobre observadores, qualidade do signatário (`sign_as`) e histórico de
 `documents:write` e dependem do plano.
 
 `teams()` organiza quem vê cada documento: `documents()->upload($arquivo, 'team-id')` e
-`moveToTeam()` em documentos e envelopes arquivam itens em uma equipe. Só proprietários gerenciam
+`moveToTeam()` em documentos, envelopes e modelos arquivam itens em uma equipe. Só proprietários gerenciam
 equipes, e planos sem o recurso respondem `403 PlanRestricted`. Veja [docs/WORKSPACE.md](docs/WORKSPACE.md#teams).
 
 Crie endpoints com `webhooks()->createEndpoint()` e `signingEnabled: true`. Guarde o `secret` da
@@ -187,7 +194,6 @@ ASSINAFY_INTEGRATION=1 composer test:integration -- --filter OAuth
 
 Testes unitários não usam rede. Integração completa exige credenciais de sandbox, conta descartável
 para operações destrutivas e caixas controladas para entrega/OTP; o runner recusa produção por padrão.
-O GitHub Actions executa apenas verificações offline. Consulte
-[ARCHITECTURE.md](ARCHITECTURE.md), [UPGRADING.md](UPGRADING.md) e [CHANGELOG.md](CHANGELOG.md).
+Consulte [ARCHITECTURE.md](ARCHITECTURE.md), [UPGRADING.md](UPGRADING.md) e [CHANGELOG.md](CHANGELOG.md).
 
 Licença [MIT](LICENSE).

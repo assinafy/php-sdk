@@ -4,6 +4,17 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.3.0
+
+Use PHP 8.2–8.6 and Guzzle `^7.19.1 || ^8.8.1`. Run
+`composer update assinafy/php-sdk guzzlehttp/guzzle --with-all-dependencies` if an older
+transport is locked. The User-Agent is `Assinafy-PHP-SDK/v3.3.0`.
+
+Existing calls omit the new options. If you override resource methods, include the new optional
+parameters on account updates, signing and [tag operations](docs/API_REFERENCE.md#tags-tagresource).
+For a document sent with `require_scroll_to_end`, update custom signing screens to
+[check and confirm scrolling](docs/SIGNER_DELIVERY.md#scroll-confirmation).
+
 ## Upgrading to 3.2.0
 
 No changes are required. Existing calls keep their signatures and return shapes; new optional

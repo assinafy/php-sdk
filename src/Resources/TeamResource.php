@@ -10,13 +10,13 @@ use Assinafy\SDK\Exceptions\ValidationException;
  * Teams decide which workspace members see which documents and envelopes.
  *
  * A document or envelope filed under a team is seen by its members (or, for a `sender` team,
- * only by its sender) and by owners; one with no team is seen by the whole workspace. Members
+ * only by its sender) and by owners and its creator; one with no team is seen by the whole workspace. Members
  * get 404 for documents they cannot see, and lists leave them out. Only owners manage teams.
  * Plans without Teams answer 403 `PlanRestricted` to creating or changing a team, adding
  * members and filing under one; listing, removing members, deleting and moving out still work.
  * OAuth applications need `teams:read` to list and `teams:write` for every other method.
  *
- * File single items with {@see DocumentResource::moveToTeam()} and
+ * File single items with {@see DocumentResource::moveToTeam()}, {@see TemplateResource::moveToTeam()} or
  * {@see EnvelopeResource::moveToTeam()}; new uploads accept a team through
  * {@see DocumentResource::upload()} and template documents through `team_id` in
  * {@see DocumentResource::createFromTemplate()} options.
@@ -190,13 +190,13 @@ class TeamResource extends AbstractResource
     }
 
     /**
-     * Move every document and envelope a team holds. `PUT /accounts/{accountId}/teams/{teamId}/move`.
+     * Move every document, template and envelope a team holds. `PUT /accounts/{accountId}/teams/{teamId}/move`.
      * Owners only. Moving into a team needs the Teams plan feature; moving to no team does not.
      * Scheduled sends of the moved documents still go at their time.
      *
      * Request body: `['team_id' => 'other-team-id']`, or `['team_id' => null]` for no team.
      *
-     * Response (SDK return): counts of what moved, `['documents' => 12, 'envelopes' => 2]`.
+     * Response (SDK return): counts of what moved, `['documents' => 12, 'envelopes' => 2, 'templates' => 3]`.
      *
      * @param string|null $targetTeamId destination team ID, or null for no team
      * @return array<string, mixed>

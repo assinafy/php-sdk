@@ -3,6 +3,21 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.3.0] - 2026-12-17
+
+### Added
+
+- Move templates between teams with `templates()->moveToTeam()`. Future documents inherit the template’s team.
+- Set the workspace login policy with `accounts()->update(requireMfa: true)`.
+- Confirm scrolling at signing time with `scrolledToEnd` on `sign()` and `signMultiple()`.
+- Request tag usage counts with `expand` on workspace and document tag operations.
+
+### Fixed
+
+- Allow an existing contact to sign in two distinct capacities in the upload workflow and in a digital certificate step.
+- Preserve choice lists as JSON arrays after filtering or reordering.
+- Require Guzzle 7.19.1 or 8.8.1 and later in each supported branch to prevent unintended proxy selection.
+
 ## [3.2.0] - 2026-12-11
 
 ### Added

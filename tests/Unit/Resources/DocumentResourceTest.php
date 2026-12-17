@@ -27,6 +27,19 @@ final class DocumentResourceTest extends TestCase
         $this->documents = new DocumentResource($this->http, $config);
     }
 
+    public function testDocumentTagsSupportUsageExpansion(): void
+    {
+        $expand = 'templates_count,default_for_templates_count';
+        $this->http->queueJson(200, [])->queueJson(200, [])->queueJson(200, []);
+        $this->documents->listTags('doc', $expand);
+        $this->documents->appendTags('doc', ['Legal'], $expand);
+        $this->documents->replaceTags('doc', ['Legal'], $expand);
+        foreach ($this->http->calls as $call) {
+            self::assertSame(['expand' => $expand], $call['query']);
+            self::assertArrayNotHasKey('expand', $call['body'] ?? []);
+        }
+    }
+
     public function testWatchersAreReplacedClearedAndReadAsLists(): void
     {
         $http = new FakeHttpClient();

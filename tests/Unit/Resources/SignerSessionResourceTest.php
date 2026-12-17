@@ -21,6 +21,18 @@ final class SignerSessionResourceTest extends TestCase
         $this->session = new SignerSessionResource($this->http, new Configuration('k', 'a'));
     }
 
+    public function testScrollRequirementIsReadAndConfirmedExplicitly(): void
+    {
+        $this->http->queueJson(200, ['require_scroll_to_end' => true])->queueJson(200, []);
+        $document = $this->session->currentDocument('CODE', expand: 'envelope,require_scroll_to_end');
+        self::assertTrue($document['require_scroll_to_end']);
+        self::assertSame('envelope,require_scroll_to_end', $this->http->lastCall()['query']['expand']);
+        $item = ['itemId' => 'item', 'fieldId' => 'field', 'pageId' => 'page', 'value' => false];
+        $this->session->sign('doc', 'assignment', 'CODE', [$item], scrolledToEnd: true);
+        self::assertSame([$item], $this->http->lastCall()['body']);
+        self::assertSame(['signer-access-code' => 'CODE', 'scrolled_to_end' => 'true'], $this->http->lastCall()['query']);
+    }
+
     public function testBrandAndCertifiedCopyUseOnlySignerCodeQuery(): void
     {
         $theme = ['account_name' => 'Workspace', 'primary_color' => '123456',

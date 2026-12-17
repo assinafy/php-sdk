@@ -31,7 +31,8 @@ $request = [
 ];
 ```
 
-Use existing workspace signers. Collect assignments require the usual page entries. The document
+Pass `require_scroll_to_end` as a boolean in the assignment options to require
+[scroll confirmation](SIGNER_DELIVERY.md#scroll-confirmation) at signing. Use existing workspace signers. Collect assignments require the usual page entries. The document
 must be eligible for an assignment. Scheduling stores the request; it creates no assignment,
 sends no invitation and consumes no credits yet. The SDK preserves ordinary assignment validation.
 

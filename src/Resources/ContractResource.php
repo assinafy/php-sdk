@@ -227,7 +227,7 @@ class ContractResource extends AbstractResource
     {
         $response = $this->httpClient->get(
             $this->contractPath($documentId, '/related'),
-            $expand === null ? [] : ['expand' => $expand]
+            $this->expandQuery($expand)
         );
 
         return $this->data($response);

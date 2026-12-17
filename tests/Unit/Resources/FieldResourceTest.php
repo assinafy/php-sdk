@@ -21,6 +21,18 @@ final class FieldResourceTest extends TestCase
         $this->fields = new FieldResource($this->http, new Configuration('key', 'acc'));
     }
 
+    public function testChoiceOptionsStayListsOnCreateAndUpdate(): void
+    {
+        $options = ['choices' => [2 => 'Monthly', 5 => 'Annual'], 'display' => 'radio'];
+        $this->http->queueJson(200, ['id' => 'field'])->queueJson(200, []);
+        $this->fields->create('choice', 'Billing', $options);
+        $this->fields->update('field', $options);
+        foreach ($this->http->calls as $call) {
+            self::assertSame(['Monthly', 'Annual'], $call['body']['choices']);
+            self::assertSame('radio', $call['body']['display']);
+        }
+    }
+
     public function testCreateMergesOptions(): void
     {
         $this->http->queueJson(200, ['id' => 'f1', 'type' => 'text', 'name' => 'CPF']);

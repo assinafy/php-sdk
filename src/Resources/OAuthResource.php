@@ -625,7 +625,7 @@ class OAuthResource extends AbstractResource
      *     'authorization_servers' => ['https://auth.assinafy.com.br'],
      *     'scopes_supported' => [
      *         'documents:read', 'documents:write', 'templates:read', 'templates:write',
-     *         'account:read', 'webhooks:write', 'openid', 'profile', 'email',
+     *         'account:read', 'webhooks:write', 'teams:read', 'teams:write', 'openid', 'profile', 'email',
      *     ],
      *     'bearer_methods_supported' => ['header'],
      * ]
@@ -667,7 +667,7 @@ class OAuthResource extends AbstractResource
      *     'jwks_uri' => 'https://auth.assinafy.com.br/.well-known/jwks.json',
      *     'scopes_supported' => [
      *         'documents:read', 'documents:write', 'templates:read', 'templates:write',
-     *         'account:read', 'webhooks:write', 'openid', 'profile', 'email', 'offline_access',
+     *         'account:read', 'webhooks:write', 'teams:read', 'teams:write', 'openid', 'profile', 'email', 'offline_access',
      *     ],
      *     'response_types_supported' => ['code'],
      *     'grant_types_supported' => [

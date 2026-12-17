@@ -22,6 +22,14 @@ final class SignerDocumentResourceTest extends TestCase
         $this->docs = new SignerDocumentResource($this->http, new Configuration('key', 'acc'));
     }
 
+    public function testScrollConfirmationAppliesToTheWholeBatch(): void
+    {
+        $this->http->queueJson(200, []);
+        $this->docs->signMultiple('CODE', ['d1', 'd2'], scrolledToEnd: true);
+        self::assertSame(['document_ids' => ['d1', 'd2']], $this->http->lastCall()['body']);
+        self::assertSame(['signer-access-code' => 'CODE', 'scrolled_to_end' => 'true'], $this->http->lastCall()['query']);
+    }
+
     public function testDownloadTokensAreEncodedAndUseNoSignerQuery(): void
     {
         $http = new FakeHttpClient();

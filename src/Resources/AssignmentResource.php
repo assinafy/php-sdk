@@ -239,12 +239,15 @@ class AssignmentResource extends AbstractResource
      * @param array<int, string|array<string, mixed>> $signers
      *     Either a list of signer IDs (strings) or a list of `{ id, verification_method?,
      *     notification_methods?, embedded?, sign_as?, step? }` objects. String IDs are normalized to `{ id }`.
+     *     A contact may appear twice with distinct capacities and matching methods, step and embedding.
+     *     For collect, each field of that contact needs sign_as and both capacities need a field.
      *     Embedded signing supports Email or Whatsapp verification; the API answers 400 for an
      *     embedded DigitalCertificate or IdDocumentFaceMatchBasic signer.
      * @param array<string, mixed> $options
      *     Optional keys: `entries` (required for collect), `message`, `expires_at` (ISO 8601
      *     date-time or date, Unix seconds, or `null`/`0`/`''` for none), `copy_receiver_ids`
-     *     (workspace signer IDs that receive the signed copy), `reminder` (`daily` or `weekly`
+     *     (workspace signer IDs that receive the signed copy), require_scroll_to_end (boolean or null,
+     *     also accepted by schedule(), see SignerSessionResource::sign()), `reminder` (`daily` or `weekly`
      *     automatic e-mail reminders, up to 5 per signer; 403 `PlanRestricted` on the free plan),
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
      *     A `collect` assignment may pass `[]` as `$signers`: the owners of the placed fields sign.
@@ -1205,17 +1208,29 @@ class AssignmentResource extends AbstractResource
      */
     private function assertDigitalCertificateSteps(array $signers): void
     {
-        $stepCounts = [];
+        $steps = [];
         foreach ($signers as $signer) {
-            $step = (int) ($signer['step'] ?? 1);
-            $stepCounts[$step] = ($stepCounts[$step] ?? 0) + 1;
+            $steps[$signer['step'] ?? 1][] = $signer;
         }
 
-        foreach ($signers as $signer) {
-            $step = (int) ($signer['step'] ?? 1);
+        foreach ($steps as $group) {
             if (
-                ($signer['verification_method'] ?? null) === self::VERIFICATION_DIGITAL_CERTIFICATE
-                && $stepCounts[$step] > 1
+                count($group) < 2
+                || !in_array(self::VERIFICATION_DIGITAL_CERTIFICATE, array_column($group, 'verification_method'), true)
+            ) {
+                continue;
+            }
+            // Two capacities of the same certificate holder share one signature.
+            [$first, $second] = $group;
+            if (
+                count($group) !== 2
+                || $first['id'] !== $second['id']
+                || !isset($first['sign_as'], $second['sign_as'])
+                || $first['sign_as'] === $second['sign_as']
+                || ($first['verification_method'] ?? null) !== ($second['verification_method'] ?? null)
+                || ($first['notification_methods'] ?? [self::NOTIFICATION_EMAIL])
+                    !== ($second['notification_methods'] ?? [self::NOTIFICATION_EMAIL])
+                || (bool) ($first['embedded'] ?? false) !== (bool) ($second['embedded'] ?? false)
             ) {
                 throw new ValidationException(
                     'A digital-certificate signer must be alone in its signing step'

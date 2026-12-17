@@ -28,14 +28,15 @@ class TagResource extends AbstractResource
      *
      * Example query (no request body):
      * ```php
-     * ['page' => 1, 'per-page' => 50, 'search' => 'contracts']
+     * ['page' => 1, 'per-page' => 50, 'search' => 'contracts', 'expand' => 'in_use,documents_count']
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
      * [
      *     [
-     *         'resource' => 'tag',
+     *         'in_use' => true,
+     *         'documents_count' => 2,
      *         'id' => 'tag-id',
      *         'name' => 'Example',
      *         'color' => null,
@@ -46,11 +47,16 @@ class TagResource extends AbstractResource
      * ```
      *
      * @param string|null $search optional case-insensitive substring filter on the tag name
+     * @param string|null $expand Comma-separated in_use, documents_count, templates_count and
+     *     default_for_templates_count. Requires visibility across teams.
      * @return array<int, array<string, mixed>>
      */
-    public function list(?string $search = null): array
+    public function list(?string $search = null, ?string $expand = null): array
     {
-        $filters = $search !== null && $search !== '' ? ['search' => $search] : [];
+        $filters = $this->expandQuery($expand);
+        if ($search !== null && $search !== '') {
+            $filters['search'] = $search;
+        }
         $tags = [];
         $page = 1;
         $pageCount = null;
@@ -90,13 +96,14 @@ class TagResource extends AbstractResource
      *
      * @param string      $name  display name; trimmed, whitespace-collapsed, max 64 chars
      * @param string|null $color 6-character hex color (with or without leading `#`); null for none
+     * @param string|null $expand Comma-separated usage fields, see {@see TagResource::list()}
      * @return array<string, mixed> the created tag
      *
      * @throws ValidationException when the name is empty, over 64 characters, or the color
      *     is not 6 hex characters
      * @throws \Assinafy\SDK\Exceptions\ApiException 409 when the name is already taken
      */
-    public function create(string $name, ?string $color = null): array
+    public function create(string $name, ?string $color = null, ?string $expand = null): array
     {
         $this->assertName($name);
 
@@ -106,7 +113,7 @@ class TagResource extends AbstractResource
             $payload['color'] = $color;
         }
 
-        $response = $this->httpClient->post($this->accountPath('tags'), $payload);
+        $response = $this->httpClient->post($this->accountPath('tags'), $payload, [], $this->expandQuery($expand));
 
         return $this->data($response);
     }
@@ -139,12 +146,13 @@ class TagResource extends AbstractResource
      * ```
      *
      * @param array<string, mixed> $data subset of `{ name, color }`
+     * @param string|null $expand Comma-separated usage fields, see {@see TagResource::list()}
      * @return array<string, mixed> the updated tag
      *
      * @throws ValidationException when no updatable field is provided, or a value is malformed
      * @throws \Assinafy\SDK\Exceptions\ApiException 409 when the new name is already taken
      */
-    public function update(string $tagId, array $data): array
+    public function update(string $tagId, array $data, ?string $expand = null): array
     {
         if (!array_key_exists('name', $data) && !array_key_exists('color', $data)) {
             throw new ValidationException('Provide at least one of name or color to update');
@@ -166,7 +174,7 @@ class TagResource extends AbstractResource
 
         $tagId = $this->pathSegment($tagId, 'tag ID');
 
-        $response = $this->httpClient->put($this->accountPath("tags/{$tagId}"), $data);
+        $response = $this->httpClient->put($this->accountPath("tags/{$tagId}"), $data, [], $this->expandQuery($expand));
 
         return $this->data($response);
     }

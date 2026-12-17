@@ -199,7 +199,7 @@ class DocumentResource extends AbstractResource
     public function get(string $documentId, ?string $expand = null): array
     {
         $documentId = $this->pathSegment($documentId, 'document ID');
-        $response = $this->httpClient->get("documents/{$documentId}", $expand === null ? [] : ['expand' => $expand]);
+        $response = $this->httpClient->get("documents/{$documentId}", $this->expandQuery($expand));
 
         return $this->data($response);
     }
@@ -955,7 +955,7 @@ class DocumentResource extends AbstractResource
      * List the tags currently attached to a document.
      * `GET /accounts/{account_id}/documents/{document_id}/tags`
      *
-     * Request: no parameters.
+     * Optional query: ['expand' => 'in_use,documents_count'].
      *
      * Example response (SDK return; optional fields depend on state):
      * ```php
@@ -970,13 +970,17 @@ class DocumentResource extends AbstractResource
      * ]
      * ```
      *
+     * @param string|null $expand Comma-separated usage fields, see {@see TagResource::list()}
      * @return array<int, array<string, mixed>>
      * @throws ValidationException when `$documentId` is empty
      */
-    public function listTags(string $documentId): array
+    public function listTags(string $documentId, ?string $expand = null): array
     {
         $documentId = $this->pathSegment($documentId, 'document ID');
-        $response = $this->httpClient->get($this->accountPath("documents/{$documentId}/tags"));
+        $response = $this->httpClient->get(
+            $this->accountPath("documents/{$documentId}/tags"),
+            $this->expandQuery($expand)
+        );
 
         return $this->data($response);
     }
@@ -1011,16 +1015,19 @@ class DocumentResource extends AbstractResource
      * ```
      *
      * @param array<int, string> $tagNames tag names; `[]` detaches all
+     * @param string|null $expand Comma-separated usage fields, see {@see TagResource::list()}
      * @return array<int, array<string, mixed>> the document's resulting tag set
      * @throws ValidationException when a name is not a non-empty string
      */
-    public function replaceTags(string $documentId, array $tagNames): array
+    public function replaceTags(string $documentId, array $tagNames, ?string $expand = null): array
     {
         $tagNames = $this->stringList($tagNames, 'Tag names must be non-empty strings');
         $documentId = $this->pathSegment($documentId, 'document ID');
         $response = $this->httpClient->put(
             $this->accountPath("documents/{$documentId}/tags"),
-            ['tags' => $tagNames]
+            ['tags' => $tagNames],
+            [],
+            $this->expandQuery($expand)
         );
 
         return $this->data($response);
@@ -1053,19 +1060,22 @@ class DocumentResource extends AbstractResource
      * ```
      *
      * @param array<int, string> $tagNames tag names to attach
+     * @param string|null $expand Comma-separated usage fields, see {@see TagResource::list()}
      * @return array<int, array<string, mixed>> the document's resulting tag set
      *
      * @throws ValidationException when no tag names are provided, or one is not a
      *     non-empty string
      */
-    public function appendTags(string $documentId, array $tagNames): array
+    public function appendTags(string $documentId, array $tagNames, ?string $expand = null): array
     {
         $tagNames = $this->stringList($tagNames, 'Tag names must be non-empty strings', 'At least one tag name is required');
         $documentId = $this->pathSegment($documentId, 'document ID');
 
         $response = $this->httpClient->post(
             $this->accountPath("documents/{$documentId}/tags"),
-            ['tags' => $tagNames]
+            ['tags' => $tagNames],
+            [],
+            $this->expandQuery($expand)
         );
 
         return $this->data($response);
@@ -1175,9 +1185,9 @@ class DocumentResource extends AbstractResource
      * ```
      *
      * @param array<int, array<string, mixed>> $signers each entry: `{ role_id, id? (or email/name),
-     *     verification_method?, notification_methods?, embedded?, step? }`
+     *     verification_method?, notification_methods?, embedded?, sign_as?, step? }`
      * @param array<string, mixed>             $options optional `name`, `message`, `editor_fields`,
-     *     `expires_at`, `tags`, and `max_total_credits`
+     *     `expires_at`, `tags`, `team_id` (inherits the template team), and `max_total_credits`
      * @param string|null $idempotencyKey Idempotency-Key header, unique per intended template document;
      *     reuse after ambiguous failure. A deleted result returns 404; an in-flight key returns 409.
      *     Signers may use email/name instead of id; existing id takes precedence. Embedded is forwarded.

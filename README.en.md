@@ -51,7 +51,7 @@ $document = $client->documents()->waitUntilReady($documentId);
 $client->documents()->rename($documentId, 'Services agreement.pdf');
 
 // 2. Reuse or create the signer.
-$email = 'signer@example.com';
+$email = (string) getenv('ASSINAFY_SIGNER_EMAIL');
 $signer = $client->signers()->findByEmail($email)
     ?? $client->signers()->create('Example Signer', $email);
 $signerId = $signer['id'];
@@ -127,10 +127,17 @@ does not run that protocol. The digital-certificate cost comes from `estimateCos
 notification, and it does not work with `collect`. Biometrics remain CPF-only; preserve and protect
 the capture URL with its `#t=` fragment.
 
+To require scrolling, set `['require_scroll_to_end' => true]` in the assignment options. Check
+`currentDocument($accessCode, expand: 'require_scroll_to_end')` and pass `scrolledToEnd: true` to
+`sign()` only after the signer reaches the end. For `signMultiple()`, this applies to every document.
+One contact can [sign in two capacities](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
+with one signature.
+
 For `collect`, fetch fields with `fields()->list(includeStandard: true)` and send `entries` with
 `page_id`, `signer_id`, `field_id` and `display_settings`. Final values use `itemId`, `fieldId`,
 `pageId` and `value`. Save `signature` and `initial` images before signing, even without an initial
-field. Coordinates are page-image pixels at 150 DPI.
+field. Submit a boolean for `checkbox` and the exact option label for `choice`. Coordinates are
+page-image pixels at 150 DPI.
 
 Templates created through the API start with an Editor role. Configure roles and fields in the web
 app, then use `documents()->estimateCostFromTemplate()` and `createFromTemplate()`.
@@ -151,7 +158,7 @@ read to detect concurrent changes. OAuth reads use `documents:read`; changes use
 and depend on the plan.
 
 `teams()` controls who sees each document: `documents()->upload($file, 'team-id')` and
-`moveToTeam()` on documents and envelopes file items under a team. Only owners manage teams, and
+`moveToTeam()` on documents, envelopes and templates file items under a team. Only owners manage teams, and
 plans without the feature answer `403 PlanRestricted`. See [docs/WORKSPACE.md](docs/WORKSPACE.md#teams).
 
 Create endpoints with `webhooks()->createEndpoint()` and `signingEnabled: true`. Store the `secret`
@@ -190,7 +197,7 @@ ASSINAFY_INTEGRATION=1 composer test:integration -- --filter OAuth
 
 Unit tests use no network. Full integration needs sandbox credentials, a disposable workspace for
 destructive operations and controlled inboxes for delivery/OTP; the runner refuses production by
-default. GitHub Actions runs offline checks only. See
+default. See
 [ARCHITECTURE.md](ARCHITECTURE.md), [UPGRADING.md](UPGRADING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 License [MIT](LICENSE).

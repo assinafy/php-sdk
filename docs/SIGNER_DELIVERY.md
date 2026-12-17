@@ -12,6 +12,25 @@ plus the signer access code, return the unwrapped document or raw bytes, and nev
 credentials. These methods expose only the original document and renders; signed artifacts remain
 workspace-authorized or use the certified-copy delivery flow below.
 
+## Scroll confirmation
+
+Set `options: ['require_scroll_to_end' => true]` when calling `assignments()->create()` or
+`assignments()->schedule()`. The API accepts a JSON boolean or null. Use the signer code to
+read the requirement while the code is open.
+
+```php
+$document = $public->signerSession()->currentDocument($accessCode, expand: 'require_scroll_to_end');
+// GET /sign adds require_scroll_to_end to the signing document.
+$required = $document['require_scroll_to_end'] ?? false;
+```
+
+When required, keep the signing action disabled until the signer reaches the end. On their
+explicit signing action, pass `scrolledToEnd: true` to `sign()`. For `signMultiple()`, the
+declaration applies to every document in the list. Only send it after observing each one.
+The SDK adds `scrolled_to_end=true` to the signer query and leaves the body unchanged. Omitting
+a required declaration returns `400 ScrollToEndRequired`. The certificate records the declaration.
+See the [signing requests and responses](API_REFERENCE.md#signer-session-signersessionresource).
+
 ## Stop automatic reminders
 
 `signerSession()->stopReminders(string $accessCode): array` sends
@@ -172,6 +191,26 @@ or OAuth `documents:read`. It returns `[]` before assignment and otherwise follo
 Capacity is fixed at assignment creation, appears on the certificate row, and does not change
 verification, signing order or cost. It is absent from the ordinary assignment and webhook bodies.
 Omitting it or sending null means `Sign`.
+
+For an ordinary assignment, one existing contact can sign in two capacities. Repeat the exact
+ID twice, with distinct explicit capacities and matching verification, delivery, step and
+embedding settings. The contact receives one invitation, incurs one charge and signs once.
+
+```php
+$signers = [
+    ['id' => 'signer-id', 'sign_as' => 'LegalRepresentative'],
+    ['id' => 'signer-id', 'sign_as' => 'AttorneyInFact'],
+];
+$assignment = $client->assignments()->create('document-id', $signers);
+$capacities = $client->assignments()->signerCapacities('document-id');
+// [['signer_id' => 'signer-id', 'sign_as' => 'LegalRepresentative'],
+//  ['signer_id' => 'signer-id', 'sign_as' => 'AttorneyInFact']]
+```
+
+The response lists the signer once and the certificate shows both capacities. Virtual signing
+creates one item per capacity. For collect, put `sign_as` on every field of that contact and
+place at least one field for each capacity. Supply the same entries when estimating. Envelopes
+list each contact once with one capacity across their documents.
 
 `AssignmentResource::SIGNER_CAPACITIES` contains the supported case-sensitive values:
 `Sign`, `Approve`, `Acknowledge`, `Party`, `Witness`, `Intervening`, `Receipt`,

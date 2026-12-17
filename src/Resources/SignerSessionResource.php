@@ -399,7 +399,8 @@ class SignerSessionResource extends AbstractResource
      * email/WhatsApp verification there once. Other codes ignore document_id. Workspace credentials
      * are not sent. expand=envelope adds ['id' => 'envelope-id', 'name' => 'Agreement'] to the response
      * below, or null outside an envelope. A closed code returns only `id`, `name`, `status`,
-     * `current_signer`, `certified_copy` and `is_signer_access_closed: true`; expansion still works.
+     * `current_signer`, `certified_copy` and `is_signer_access_closed: true`; only envelope expansion remains available.
+     * An open code with expand=require_scroll_to_end adds a boolean require_scroll_to_end.
      *
      * DigitalCertificate signers must first call {@see self::confirmData()} with
      * `has_accepted_terms: true` before opening the document — the query flag here alone
@@ -510,7 +511,7 @@ class SignerSessionResource extends AbstractResource
      * @param bool|null $hasAcceptedTerms sent as a query flag when supplied; it does not
      *     satisfy the DigitalCertificate confirm-data gate — see above
      * @param string|null $documentId another envelope member assigned to this signer
-     * @param string|null $expand envelope to include envelope identity
+     * @param string|null $expand Comma-separated envelope and/or require_scroll_to_end (open codes only)
      * @return array<string, mixed>
      * @throws ValidationException when the access code or supplied document ID is blank
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when the confirm-data gate is unmet or
@@ -626,7 +627,12 @@ class SignerSessionResource extends AbstractResource
      * `certificating` (or `pending_identity_review` while an identity check awaits the
      * workspace's review) and then becomes `certificated`.
      *
-     * @param array<int, array{itemId: string, fieldId: string, pageId: string, value: string}> $fields
+     * A checkbox takes a boolean, a choice takes the exact label and a number also accepts JSON numbers.
+     * Pass scrolledToEnd only after the signer reaches the end. This adds scrolled_to_end=true to the
+     * query. Omitting it on a document requiring it returns 400 ScrollToEndRequired.
+     *
+     * @param bool $scrolledToEnd Whether the signing page observed the signer reach the end
+     * @param array<int, array{itemId: string, fieldId: string, pageId: string, value?: string|int|float|bool|null}> $fields
      *     empty for a virtual assignment, which carries no collect fields
      * @return array<array-key, mixed>
      * @throws ValidationException when an identifier or the access code is blank
@@ -636,7 +642,8 @@ class SignerSessionResource extends AbstractResource
         string $documentId,
         string $assignmentId,
         #[\SensitiveParameter] string $accessCode,
-        #[\SensitiveParameter] array $fields
+        #[\SensitiveParameter] array $fields,
+        bool $scrolledToEnd = false
     ): array {
         $documentId = $this->pathSegment($documentId, 'document ID');
         $assignmentId = $this->pathSegment($assignmentId, 'assignment ID');
@@ -645,7 +652,7 @@ class SignerSessionResource extends AbstractResource
             "documents/{$documentId}/assignments/{$assignmentId}",
             array_values($fields),
             [],
-            $this->accessCodeQuery($accessCode)
+            $this->accessCodeQuery($accessCode, $scrolledToEnd)
         );
 
         return $this->data($response);

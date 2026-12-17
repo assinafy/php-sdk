@@ -22,6 +22,29 @@ use Assinafy\SDK\Exceptions\ValidationException;
 class TemplateResource extends AbstractResource
 {
     /**
+     * PUT /accounts/{accountId}/templates/{templateId}/team with an API key or templates:write.
+     * Owners may move any template. Creators can file their own under a team they belong to.
+     * Only future documents inherit the new team. Filing under a team requires the Teams feature.
+     *
+     * Request body: ['team_id' => 'team-id'] or ['team_id' => null] (owners only).
+     * Response: the unwrapped template from {@see get()} with 'team_id' => 'team-id' or null.
+     *
+     * @param string $templateId Existing template ID
+     * @param string|null $teamId Destination team or null for workspace-wide visibility
+     * @return array<string, mixed> Updated template
+     * @throws ValidationException for a blank identifier
+     */
+    public function moveToTeam(string $templateId, ?string $teamId): array
+    {
+        $templateId = $this->pathSegment($templateId, 'template ID');
+
+        return $this->data($this->httpClient->put(
+            $this->accountPath("templates/{$templateId}/team"),
+            $this->teamBody($teamId)
+        ));
+    }
+
+    /**
      * Create a template by uploading a PDF, DOC, DOCX or ODT file.
      * `POST /accounts/{account_id}/templates`
      *
@@ -164,6 +187,7 @@ class TemplateResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'document_name' => 'agreement.pdf',
      *     'message' => null,
+     *     'team_id' => null,
      *     'status' => 'Ready',
      *     'pages' => [
      *         [
@@ -233,6 +257,7 @@ class TemplateResource extends AbstractResource
      *     'name' => 'Service agreement (2026)',
      *     'document_name' => 'Acme — service agreement',
      *     'message' => 'Please sign this contract',
+     *     'team_id' => null,
      *     'status' => 'Ready',
      *     'pages' => [
      *         [
@@ -368,6 +393,7 @@ class TemplateResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'document_name' => 'agreement.pdf',
      *     'message' => null,
+     *     'team_id' => null,
      *     'status' => 'Ready',
      *     'pages' => [
      *         [

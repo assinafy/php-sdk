@@ -52,6 +52,10 @@ final class TeamResourceTest extends TestCase
                 'PUT', 'documents/doc/team', ['team_id' => null], []],
             [fn () => $this->client->envelopes()->moveToTeam('env', 'team'), ['id' => 'env', 'team_id' => 'team'],
                 'PUT', 'accounts/account/envelopes/env/team', ['team_id' => 'team'], []],
+            [fn () => $this->client->templates()->moveToTeam('t/1', 'team'), ['team_id' => 'team'],
+                'PUT', 'accounts/account/templates/t%2F1/team', ['team_id' => 'team'], []],
+            [fn () => $this->client->templates()->moveToTeam('t/1', null), ['team_id' => null],
+                'PUT', 'accounts/account/templates/t%2F1/team', ['team_id' => null], []],
         ];
 
         foreach ($cases as [$call, $data, $method, $uri, $body, $query]) {
@@ -92,6 +96,7 @@ final class TeamResourceTest extends TestCase
             fn () => $this->client->teams()->moveContents('team', ''),
             fn () => $this->client->documents()->moveToTeam('doc', ' '),
             fn () => $this->client->envelopes()->moveToTeam('', null),
+            fn () => $this->client->templates()->moveToTeam('template', ''),
         ];
         foreach ($operations as $index => $operation) {
             try {

@@ -9,7 +9,8 @@ An envelope has no status of its own: `counts` groups its documents by status. E
 its assignment, certificate and downloads. Upload PDFs and wait for `metadata_ready` before adding
 them; they must have no assignment. Maximum: 20 documents at a time (60 over the envelope's life,
 removed ones included), 20 signers, 2,000 fields and 100 copy receivers. Free plans allow up to
-three distinct signers per envelope (`403 FreePlanSignerLimit`). Every signer must appear on at
+three distinct signers per envelope (`403 FreePlanSignerLimit`). A signer’s `sign_as` applies to every document they sign, including later additions.
+Every signer must appear on at
 least one document. Envelope signing is parallel: do not send `step`. A certificate signer must be
 alone on each of their documents, which must be `virtual`. Biometric verification is shared across
 that signer's documents in the envelope.

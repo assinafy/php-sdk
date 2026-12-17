@@ -22,6 +22,16 @@ final class AccountResourceTest extends TestCase
         $this->accounts = new AccountResource($this->http, new Configuration('key', 'acc'));
     }
 
+    public function testMfaPolicyCanBeChangedWithoutRenamingTheWorkspace(): void
+    {
+        foreach ([true, false] as $required) {
+            $policy = ['require_mfa' => $required];
+            $this->http->queueJson(200, $policy);
+            self::assertSame($policy, $this->accounts->update(requireMfa: $required));
+            self::assertSame($policy, $this->http->lastCall()['body']);
+        }
+    }
+
     public function testListHitsUnscopedAccountsPath(): void
     {
         $this->http->queueJson(200, [['id' => 'acc', 'name' => 'MT', 'roles' => ['owner']]]);

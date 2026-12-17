@@ -115,11 +115,13 @@ final class AssignmentResourceTest extends TestCase
             $this->http->queueJson(200, ['id' => 'assignment']);
             $this->assignments->create('doc', ['signer'], 'virtual', [
                 'expires_at' => $expiration, 'copy_receiver_ids' => [4 => 'copy'], 'reminder' => 'weekly',
+                'require_scroll_to_end' => true,
             ]);
             $body = $this->http->lastCall()['body'];
             $this->assertSame($expiration, $body['expires_at']);
             $this->assertSame(['copy'], $body['copy_receiver_ids']);
             $this->assertSame('weekly', $body['reminder']);
+            self::assertTrue($body['require_scroll_to_end']);
         }
 
         foreach ([1.5, ['2026-12-31'], 'next week'] as $invalid) {
