@@ -709,6 +709,23 @@ final class DocumentResourceTest extends TestCase
         $this->assertSame('PATCH', $this->http->lastCall()['method']);
     }
 
+    public function testExpandedSearchPreservesCertificationWaitFlag(): void
+    {
+        $row = ['status' => 'pending_signature', 'awaiting_certification' => true];
+        $this->http->queueJson(200, [$row]);
+        $result = $this->documents->search('contract', filters: ['expand' => 'awaiting_certification']);
+
+        self::assertSame('awaiting_certification', $this->http->lastCall()['query']['expand']);
+        self::assertSame([$row], $result['data']);
+    }
+
+    public function testErasedDocumentCanStillVerify(): void
+    {
+        $result = ['is_valid' => true, 'erased_at' => '2027-02-07T00:00:00Z'];
+        $this->http->queueJson(200, $result);
+        self::assertSame($result, $this->documents->verify('hash'));
+    }
+
     public function testSearchHitsTheSearchPath(): void
     {
         $this->http->queueJson(200, [['id' => 'doc1']]);

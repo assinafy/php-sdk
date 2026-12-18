@@ -4,7 +4,7 @@
 
 The Assinafy PHP SDK is a small, synchronous client for the Assinafy v1 API. It uses a facade over focused resource classes, a project-specific HTTP abstraction, PSR-3 logging, strict PHP types, and explicit exception mapping.
 
-The package targets PHP 8.2 through 8.6, covered by the GitHub runtime matrix, and implements the
+The package targets PHP 8.2 through 8.6 and implements the
 workspace, document, contract, signer, authentication and webhook operations. The endpoint mapping and operational notes are in
 [docs/API_REFERENCE.md](docs/API_REFERENCE.md).
 
@@ -31,6 +31,7 @@ assinafy-php-sdk/
 │   │   ├── AssignmentResource.php
 │   │   ├── ContractResource.php
 │   │   ├── DocumentResource.php
+│   │   ├── DocumentRetentionResource.php
 │   │   ├── EmbeddedSigningResource.php
 │   │   ├── EnvelopeResource.php
 │   │   ├── FieldResource.php

@@ -11,6 +11,7 @@ use Assinafy\SDK\Resources\AccountResource;
 use Assinafy\SDK\Resources\AssignmentResource;
 use Assinafy\SDK\Resources\ContractResource;
 use Assinafy\SDK\Resources\DocumentResource;
+use Assinafy\SDK\Resources\DocumentRetentionResource;
 use Assinafy\SDK\Resources\EmbeddedSigningResource;
 use Assinafy\SDK\Resources\EnvelopeResource;
 use Assinafy\SDK\Resources\FieldResource;
@@ -42,6 +43,7 @@ class AssinafyClient
     private ?EnvelopeResource $envelopes = null;
     private ?ScheduledSendResource $scheduledSends = null;
     private ?DocumentResource $documents = null;
+    private ?DocumentRetentionResource $retention = null;
     private ?EmbeddedSigningResource $embeddedSigning = null;
     private ?SignerResource $signers = null;
     private ?AssignmentResource $assignments = null;
@@ -148,6 +150,12 @@ class AssinafyClient
     public function documents(): DocumentResource
     {
         return $this->documents ??= new DocumentResource($this->httpClient, $this->config, $this->loggerProxy);
+    }
+
+    /** Manage document retention and restore hidden documents as a workspace owner. */
+    public function retention(): DocumentRetentionResource
+    {
+        return $this->retention ??= new DocumentRetentionResource($this->httpClient, $this->config, $this->loggerProxy);
     }
 
     /**

@@ -154,10 +154,11 @@ $client->teams()->delete('team-id', 'other-team-id'); // '' moves the contents t
 // DELETE /accounts/{accountId}/teams/team-id?team_id=other-team-id; returns ['deleted' => true]
 ```
 
-`delete()` without a destination sends no query, and a team that still holds documents or
-envelopes answers `409`. Moving into a team needs the Teams plan feature; moving to no team does
-not. Blank team or member IDs and an empty update or member list raise `ValidationException`
-before any request.
+`delete()` without a destination sends no query, and a team that still holds documents,
+envelopes or templates answers `409`. Both deletion and `moveContents()` include
+[documents hidden by retention](API_REFERENCE.md#document-retention) until erasure.
+Moving into a team requires the Teams feature. Moving out works on any plan.
+Blank team or member IDs and an empty update or member list raise `ValidationException` before any request.
 
 ## Filing documents and envelopes under a team
 

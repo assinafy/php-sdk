@@ -98,8 +98,15 @@ if ($document['status'] !== 'certificated') {
 }
 $pdf = $client->documents()->download($documentId, DocumentResource::ARTIFACT_CERTIFICATED);
 file_put_contents('/private/storage/signed-contract.pdf', $pdf, LOCK_EX);
-$verification = $public->documents()->verify((string) getenv('ASSINAFY_DOCUMENT_SIGNATURE_HASH'));
+$hash = $document['verification_code'] ?? getenv('ASSINAFY_DOCUMENT_SIGNATURE_HASH');
+$verification = $public->documents()->verify((string) $hash);
+if (!($verification['is_valid'] ?? false)) {
+    throw new RuntimeException('The hash did not verify the document.');
+}
 ```
+
+In a signing interface, call `acceptTerms()` only after the signer explicitly accepts the terms.
+Wait for the signer to confirm their details and choose to sign before calling `sign()`.
 
 `waitUntilReady()` waits for preparation, not for signatures. Store every created ID; the
 `uploadAndRequestSignatures()` helper composes the first steps but does not undo remote mutations
@@ -156,6 +163,10 @@ also covers observers, signer capacity (`sign_as`) and notification history.
 `contracts()` lists terms, relates amendments and renews or terminates. Send the `updated_at` you
 read to detect concurrent changes. OAuth reads use `documents:read`; changes use `documents:write`
 and depend on the plan.
+
+Owners can read `retention()->getPeriod()`, protect a document with `keep()` and recover a hidden
+document with `restore()` before erasure. Changing the period also affects previously finished
+documents. See [document retention](docs/API_REFERENCE.md#document-retention).
 
 `teams()` controls who sees each document: `documents()->upload($file, 'team-id')` and
 `moveToTeam()` on documents, envelopes and templates file items under a team. Only owners manage teams, and

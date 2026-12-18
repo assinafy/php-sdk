@@ -167,12 +167,14 @@ $documents = $client-&gt;documents()-&gt;list(page: 1, perPage: 20);</code></pre
             <h2>Resources</h2>
             <ul class="resources">
                 <li>Accounts and statistics</li>
-                <li>Documents and templates</li>
+                <li>Documents, templates and retention</li>
+                <li>Envelopes, contracts and scheduled sends</li>
+                <li>Teams and embedded signing</li>
                 <li>Signers and assignments</li>
                 <li>Signer sessions and documents</li>
                 <li>Authenticated user profile, statistics and notification preferences</li>
                 <li>Fields and tags</li>
-                <li>Authentication helpers</li>
+                <li>Marketplace OAuth</li>
                 <li>Webhooks and event parsing</li>
             </ul>
         </section>
@@ -185,8 +187,8 @@ $documents = $client-&gt;documents()-&gt;list(page: 1, perPage: 20);</code></pre
                     <li><a href="API_REFERENCE.md">Complete public API reference</a></li>
                     <li><a href="EXAMPLES.md">Examples</a></li>
                     <li><a href="OAUTH.md">Marketplace OAuth</a></li>
-                    <li><a href="https://github.com/assinafy/php-sdk/blob/v3.3.0/README.md">Complete document workflow</a></li>
-                    <li><a href="https://github.com/assinafy/php-sdk/blob/v3.3.0/ARCHITECTURE.md">Architecture</a></li>
+                    <li><a href="https://github.com/assinafy/php-sdk/blob/v3.4.0/README.md">Complete document workflow</a></li>
+                    <li><a href="https://github.com/assinafy/php-sdk/blob/v3.4.0/ARCHITECTURE.md">Architecture</a></li>
                     <li>Read-only CLI quick start: <code>php docs/quickstart.php</code></li>
                     <li><a href="https://api.assinafy.com.br/v1/docs">Official Assinafy API documentation</a></li>
                     <li><a href="https://github.com/assinafy/php-sdk">GitHub mirror</a></li>

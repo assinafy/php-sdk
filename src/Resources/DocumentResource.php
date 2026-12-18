@@ -288,11 +288,12 @@ class DocumentResource extends AbstractResource
      *
      * Request (query string): `search`, `page`, `per-page`, plus optional `status`,
      * `envelope_id` and `sort` (`name` or `updated_at`, `-` prefix for descending; default
-     * `-updated_at`).
+     * `-updated_at`). With `expand=awaiting_certification`, true means everyone signed while
+     * the status is still pending_signature and certification has yet to start.
      *
      * Example query (no request body):
      * ```php
-     * ['search' => 'agreement', 'page' => 1, 'per-page' => 20]
+     * ['search' => 'agreement', 'page' => 1, 'per-page' => 20, 'expand' => 'awaiting_certification']
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -307,6 +308,7 @@ class DocumentResource extends AbstractResource
      *             'template_id' => null,
      *             'name' => 'agreement.pdf',
      *             'status' => 'metadata_ready',
+     *             'awaiting_certification' => false,
      *             'artifacts' => [
      *                 'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
      *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
@@ -331,7 +333,7 @@ class DocumentResource extends AbstractResource
      * ]
      * ```
      *
-     * @param array<string, scalar> $filters optional `status`, `envelope_id` and `sort`
+     * @param array<string, scalar> $filters optional `status`, `envelope_id`, `sort` and `expand`
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      * @throws ValidationException when `$page` < 1 or `$perPage` is outside 1–100
@@ -808,7 +810,8 @@ class DocumentResource extends AbstractResource
      * [
      *     'hash' => '<document-signature-hash>',
      *     'id' => 'document-verification-id',
-     *     'agreement_code' => '550E8400-E29B-41D4-A716-446655440000',
+     *     'agreement_code' => '<agreement-code>',
+     *     'erased_at' => null,
      *     'status' => 'certificated',
      *     'page_count' => '1',
      *     'signer_count' => '1',
@@ -824,10 +827,14 @@ class DocumentResource extends AbstractResource
      * `agreement_code` is the agreement code printed on the document certificate. It may be null
      * or absent (the sandbox omits it), so read it with `$result['agreement_code'] ?? null`.
      *
+     * A document erased by retention still verifies. Its erased_at timestamp records when the
+     * files became unavailable. The signing dates and counts remain available.
+     *
      * An unknown or unsigned hash answers **200, not 404** — always branch on `is_valid`:
      * ```
      * [
-     *   'hash' => 'resource-id', 'id' => null, 'agreement_code' => null, 'status' => null,
+     *   'hash' => '<document-signature-hash>', 'id' => null, 'agreement_code' => null,
+     *   'status' => null, 'erased_at' => null,
      *   'page_count' => null, 'signer_count' => null, 'completed_count' => null,
      *   'completed_at' => null, 'certificated_at' => null, 'verified_at' => '2026-08-27T22:20:03Z',
      *   'is_valid' => false, 'message' => 'Documento não assinado ou não encontrado.',

@@ -160,7 +160,9 @@ Request the minimum: every permission is another line the user reads before deci
 approves everything you requested or nothing, so a feature that needs more later means running the
 flow again with the larger set. `documents:write` can spend the workspace's notification credits,
 because sending for signature notifies signers. Billing and subscriptions, workspace membership,
-credentials and administration are never available to an OAuth token, whatever its scopes.
+credentials and administration are unavailable to marketplace applications. This includes
+[document retention](API_REFERENCE.md#document-retention) and personal email preferences.
+Neither `documents:write` nor `account:read` grants access to those settings.
 
 ## Begin authorization
 

@@ -31,6 +31,8 @@ class UserResource extends AbstractResource
         'ContractExpiring',
         'ContractExpired',
         'ContractRenewed',
+        'PlanLimitNear',
+        'PlanLimitReached',
     ];
 
     /**
@@ -189,15 +191,15 @@ class UserResource extends AbstractResource
     }
 
     /**
-     * Get all owner-facing document and contract email preferences.
+     * Get all owner-facing document, contract and plan email preferences.
      * `GET /users/self/notification-preferences`
      *
-     * These are the emails the document or contract **owner** receives — not the signature
-     * invitations sent to signers. Account and security email (welcome,
+     * Owners receive PlanLimitNear and PlanLimitReached when a Free workspace approaches
+     * or reaches its monthly document limit. Account and security email (welcome,
      * password reset, invitations, account deletion) is not configurable and never appears
      * here.
      *
-     * All 13 keys are always returned; everything defaults to `true`. The codes are
+     * All 15 keys are always returned; everything defaults to `true`. The codes are
      * available as {@see self::NOTIFICATION_PREFERENCE_CODES}.
      *
      * Not available to third-party OAuth applications (`403`), whatever their scopes: these
@@ -221,6 +223,8 @@ class UserResource extends AbstractResource
      *     'ContractExpiring' => true,
      *     'ContractExpired' => true,
      *     'ContractRenewed' => true,
+     *     'PlanLimitNear' => true,
+     *     'PlanLimitReached' => true,
      * ]
      * ```
      *
@@ -234,7 +238,7 @@ class UserResource extends AbstractResource
      *     DocumentExpirationReset?: bool, DocumentProcessingFailed?: bool,
      *     TemplateProcessingFailed?: bool, SignerWhatsappFailed?: bool,
      *     ContractRenewalNotice?: bool, ContractExpiring?: bool, ContractExpired?: bool,
-     *     ContractRenewed?: bool}
+     *     ContractRenewed?: bool, PlanLimitNear?: bool, PlanLimitReached?: bool}
      */
     public function notificationPreferences(#[\SensitiveParameter] ?string $accessToken = null): array
     {
@@ -248,7 +252,7 @@ class UserResource extends AbstractResource
     }
 
     /**
-     * Merge selected owner-facing document and contract email preferences.
+     * Merge selected owner-facing document, contract and plan email preferences.
      * `PUT /users/self/notification-preferences`
      *
      * A merge, not a replace: omitted keys keep their current values, so you never have to
@@ -284,6 +288,8 @@ class UserResource extends AbstractResource
      *     'ContractExpiring' => true,
      *     'ContractExpired' => true,
      *     'ContractRenewed' => true,
+     *     'PlanLimitNear' => true,
+     *     'PlanLimitReached' => true,
      * ]
      * ```
      *
@@ -299,7 +305,7 @@ class UserResource extends AbstractResource
      *     DocumentExpirationReset?: bool, DocumentProcessingFailed?: bool,
      *     TemplateProcessingFailed?: bool, SignerWhatsappFailed?: bool,
      *     ContractRenewalNotice?: bool, ContractExpiring?: bool, ContractExpired?: bool,
-     *     ContractRenewed?: bool}
+     *     ContractRenewed?: bool, PlanLimitNear?: bool, PlanLimitReached?: bool}
      */
     public function updateNotificationPreferences(
         array $preferences,

@@ -96,12 +96,13 @@ final class UserResourceTest extends TestCase
         $this->assertSame($all, $this->users->notificationPreferences());
         $this->assertSame('users/self/notification-preferences', $this->http->lastCall()['uri']);
 
-        $this->http->queueJson(200, [...$all, 'SignerDeclined' => false]);
-        $updated = $this->users->updateNotificationPreferences(['SignerDeclined' => false]);
+        $changes = ['SignerDeclined' => false, 'PlanLimitNear' => false, 'PlanLimitReached' => true];
+        $this->http->queueJson(200, [...$all, ...$changes]);
+        $updated = $this->users->updateNotificationPreferences($changes);
         $call = $this->http->lastCall();
         $this->assertSame('PUT', $call['method']);
-        $this->assertSame(['SignerDeclined' => false], $call['body']);
-        $this->assertFalse($updated['SignerDeclined']);
+        $this->assertSame($changes, $call['body']);
+        $this->assertSame([...$all, ...$changes], $updated);
     }
 
     public function testNotificationPreferenceUpdateRejectsInvalidPayloads(): void

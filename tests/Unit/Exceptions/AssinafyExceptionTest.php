@@ -51,6 +51,7 @@ final class AssinafyExceptionTest extends TestCase
             'x-rate-limit-limit' => '120',
             'x-rate-limit-remaining' => '0',
         ]);
+        $this->assertSame(['120'], $date->getResponseHeaders()['x-rate-limit-limit']);
         $this->assertTrue($date->isRateLimited());
         $this->assertGreaterThanOrEqual(118, $date->getRetryAfter());
         $this->assertLessThanOrEqual(120, $date->getRetryAfter());

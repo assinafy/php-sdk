@@ -106,7 +106,7 @@ class TeamResource extends AbstractResource
     /**
      * Delete a team. `DELETE /accounts/{accountId}/teams/{teamId}`. Owners only.
      *
-     * A team that still holds documents or envelopes answers 409 unless `$moveTo` says where
+     * Documents, envelopes or templates block deletion (409) unless `$moveTo` says where
      * they go: another team's ID, or `''` for no team (the whole workspace then sees them).
      * Moving into a team needs the Teams plan feature; moving to no team does not.
      *
@@ -120,7 +120,7 @@ class TeamResource extends AbstractResource
      * @throws ValidationException when the team ID is blank
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when `$moveTo` names no team of the
      *     workspace or this team; 403 for a non-owner or `PlanRestricted`; 404 for an unknown
-     *     team; 409 when the team still holds documents or envelopes and `$moveTo` is null
+     *     team; 409 for a nonempty team without a destination, including documents hidden by retention
      */
     public function delete(string $teamId, ?string $moveTo = null): array
     {
@@ -192,7 +192,7 @@ class TeamResource extends AbstractResource
     /**
      * Move every document, template and envelope a team holds. `PUT /accounts/{accountId}/teams/{teamId}/move`.
      * Owners only. Moving into a team needs the Teams plan feature; moving to no team does not.
-     * Scheduled sends of the moved documents still go at their time.
+     * Includes hidden documents awaiting erasure. Scheduled sends still go at their time.
      *
      * Request body: `['team_id' => 'other-team-id']`, or `['team_id' => null]` for no team.
      *

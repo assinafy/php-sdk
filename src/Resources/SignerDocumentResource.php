@@ -624,6 +624,7 @@ class SignerDocumentResource extends AbstractResource
     /**
      * GET /signers/downloads/{token}[/pades]. Public token authentication; no query or body.
      * Response: application/pdf bytes. Completion links last 7 days; resent links 30 minutes.
+     * Retention notice links last until erasure. Erased documents return 410, even for expired links.
      * Expired/unknown links return 302: the SDK raises ApiException and never follows redirects.
      * @param string $token bearer download token from a delivered link
      * @param bool $pades request the qualified certificate artifact; 404 if absent

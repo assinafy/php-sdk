@@ -4,6 +4,13 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.4.0
+
+Existing calls need no changes. If you validate the complete email preference map, allow
+`PlanLimitNear` and `PlanLimitReached`. The [retention methods](docs/API_REFERENCE.md#document-retention)
+are optional and require a workspace owner. Installing the SDK leaves your retention policy unchanged.
+The User-Agent is `Assinafy-PHP-SDK/v3.4.0`.
+
 ## Upgrading to 3.3.0
 
 Use PHP 8.2–8.6 and Guzzle `^7.19.1 || ^8.8.1`. Run

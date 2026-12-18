@@ -53,6 +53,7 @@ final class EnvelopeResourceTest extends TestCase
             ['PATCH', '', fn () => $resource->update('env/id', ['message' => null, 'document_ids' => [2 => 'd']])],
             ['PUT', '/cancel', fn () => $resource->cancel('env/id')],
             ['PUT', '/signers/s%2Fid/resend', fn () => $resource->resend('env/id', 's/id')],
+            ['POST', '/signers/s%2Fid/estimate-resend-cost', fn () => $resource->estimateResendCost('env/id', 's/id')],
             ['POST', '/documents', fn () => $resource->addDocument('env/id', ['id' => 'd', 'signer_ids' => ['s']])],
             ['DELETE', '/documents/d%2Fid', fn () => $resource->removeDocument('env/id', 'd/id')],
             ['DELETE', '', fn () => $resource->delete('env/id')],

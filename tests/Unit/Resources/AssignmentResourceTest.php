@@ -35,6 +35,24 @@ final class AssignmentResourceTest extends TestCase
         }
     }
 
+    public function testCapacityAndDeliveryHistoryKeepSeparateSignerDetails(): void
+    {
+        $capacities = [['signer_id' => 'signer', 'sign_as' => 'Witness']];
+        $history = [['signer_id' => 'signer', 'notification_history' => [[
+            'event' => 'signature_request', 'status' => 'sent',
+            'delivered_at' => '2027-01-02T12:00:05Z', 'opened_at' => null,
+        ]]]];
+        $this->http->queueJson(200, $capacities)->queueJson(200, $history);
+
+        self::assertSame($capacities, $this->assignments->signerCapacities('doc/id'));
+        self::assertSame($history, $this->assignments->notificationHistory('doc/id'));
+        self::assertSame(['GET', 'GET'], array_column($this->http->calls, 'method'));
+        self::assertSame([
+            'documents/doc%2Fid/signer-capacities',
+            'documents/doc%2Fid/notification-history',
+        ], array_column($this->http->calls, 'uri'));
+    }
+
     public function testEmbeddedSignerFlagReachesTheApi(): void
     {
         $this->http->queueJson(200, ['id' => 'assignment']);

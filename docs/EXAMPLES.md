@@ -655,7 +655,7 @@ the RS256 signature, issuer, audience, expiration and nonce; the SDK ships none.
 
 ## Notification preferences
 
-The authenticated user's 13 owner-facing document and contract email preferences default to `true` and are
+The authenticated user's 15 owner-facing document, contract and plan email preferences default to `true` and are
 always returned as a complete map. A non-empty update may contain any subset; omitted values stay
 unchanged. Account and security email such as welcome messages, password resets, invitations, and
 account deletion cannot be disabled here. Both methods are available in sandbox and production:
@@ -676,13 +676,16 @@ $preferences = $client->users()->notificationPreferences();
 //     'ContractExpiring' => true,
 //     'ContractExpired' => true,
 //     'ContractRenewed' => true,
+//     'PlanLimitNear' => true,
+//     'PlanLimitReached' => true,
 // ]
 
 $updatedPreferences = $client->users()->updateNotificationPreferences([
     'DocumentAboutToExpire' => false,
     'SignerWhatsappFailed' => true,
+    'PlanLimitNear' => true,
 ]);
-// The response is the same complete 13-key boolean map.
+// The response is the same complete 15-key boolean map.
 ```
 
 ## Public document send-token

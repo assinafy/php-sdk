@@ -97,8 +97,15 @@ if ($document['status'] !== 'certificated') {
 }
 $pdf = $client->documents()->download($documentId, DocumentResource::ARTIFACT_CERTIFICATED);
 file_put_contents('/armazenamento/privado/contrato-assinado.pdf', $pdf, LOCK_EX);
-$verification = $public->documents()->verify((string) getenv('ASSINAFY_DOCUMENT_SIGNATURE_HASH'));
+$hash = $document['verification_code'] ?? getenv('ASSINAFY_DOCUMENT_SIGNATURE_HASH');
+$verification = $public->documents()->verify((string) $hash);
+if (!($verification['is_valid'] ?? false)) {
+    throw new RuntimeException('O hash não confirma a autenticidade do documento.');
+}
 ```
+
+Na interface de assinatura, chame `acceptTerms()` somente após o aceite explícito do signatário.
+Aguarde a confirmação dos dados e a ação de assinar antes de chamar `sign()`.
 
 `waitUntilReady()` aguarda preparação, não assinaturas. Guarde cada ID criado; o helper
 `uploadAndRequestSignatures()` compõe as etapas iniciais, mas não desfaz mutações remotas após falha.
@@ -154,6 +161,10 @@ também cobre observadores, qualidade do signatário (`sign_as`) e histórico de
 `contracts()` lista termos, relaciona aditivos e executa renovação ou encerramento. Envie o
 `updated_at` lido para detectar concorrência. Leituras OAuth usam `documents:read`; alterações usam
 `documents:write` e dependem do plano.
+
+Proprietários podem consultar `retention()->getPeriod()`, proteger documentos com `keep()` e
+restaurar documentos ocultos com `restore()` antes da eliminação. Alterar o prazo também afeta
+documentos já finalizados. Consulte as [regras de retenção](docs/API_REFERENCE.md#document-retention).
 
 `teams()` organiza quem vê cada documento: `documents()->upload($arquivo, 'team-id')` e
 `moveToTeam()` em documentos, envelopes e modelos arquivam itens em uma equipe. Só proprietários gerenciam

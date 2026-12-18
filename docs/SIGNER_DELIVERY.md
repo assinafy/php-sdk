@@ -137,7 +137,9 @@ these mutations automatically.
 `signerDocuments()->downloadFromToken(string $token, bool $pades = false): string` sends
 `GET /v1/signers/downloads/{token}`, adding `/pades` when requested. No query, body or other
 credential is sent. Response: complete `application/pdf` bytes. The completion link lasts seven
-days; resent links last 30 minutes. PAdES requires that artifact and otherwise returns 404.
+days. Resent links last 30 minutes. A [retention notice](API_REFERENCE.md#document-retention)
+link lasts until erasure. Once erased, the document returns 410 on download even with an expired
+link, and `certified_copy.available` is false. PAdES requires that artifact and otherwise returns 404.
 
 ```php
 $pdfBytes = $public->signerDocuments()->downloadFromToken($downloadToken, pades: true);

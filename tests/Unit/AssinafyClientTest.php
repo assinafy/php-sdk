@@ -28,6 +28,16 @@ use Psr\Log\AbstractLogger;
 
 final class AssinafyClientTest extends TestCase
 {
+    public function testWorkspaceFactoriesUseTheSameAccountAndHeaders(): void
+    {
+        $direct = AssinafyClient::create('key', 'account')->getConfig();
+        $fromArray = AssinafyClient::fromArray(['api_key' => 'key', 'account_id' => 'account'])->getConfig();
+
+        self::assertSame('account', $direct->getAccountId());
+        self::assertSame('key', $direct->getHeaders()['X-Api-Key']);
+        self::assertEquals($direct, $fromArray);
+    }
+
     public function testFactoryAndAccessorsReturnSingletons(): void
     {
         $client = new AssinafyClient(new Configuration('k', 'a'), new FakeHttpClient());

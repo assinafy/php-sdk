@@ -5,7 +5,7 @@ This reference maps every public resource method in this SDK to the Assinafy API
 - <https://api.assinafy.com.br/v1/docs>
 - <https://api.assinafy.com.br/v1/docs/openapi.json>
 
-This reference describes SDK version 3.3.0. Install published releases with
+This reference describes SDK version 3.4.0. Install published releases with
 `composer require assinafy/php-sdk` and use the documentation shipped with the selected tag.
 See [INSTALLATION.md](INSTALLATION.md) for setup.
 
@@ -148,6 +148,7 @@ parameters, full PHP request and response examples, and binary media types:
 
 | Resource | Methods | Reference |
 | --- | --- | --- |
+| `DocumentRetentionResource` | `getPeriod`, `setPeriod`, `get`, `keep`, `hidden`, `restore` | [Document retention](#document-retention) |
 | `EnvelopeResource` | `list`, `get`, `create`, `estimateCost`, `update`, `delete`, `activities`, `download`, `cancel`, `resend`, `addDocument`, `removeDocument`, `schedule`, `estimateResendCost` | [Envelopes](ENVELOPES.md), [scheduling](SCHEDULED_SENDS.md), [reminder estimates](SIGNER_DELIVERY.md#envelope-reminder-pricing) |
 | `EmbeddedSigningResource` | `createSession`, `exchangeSession` | [Embedded signing](EMBEDDED_SIGNING.md) |
 | `AccountResource` | `usage`, `identity`, `updateIdentity`, `notificationPolicy`, `updateNotificationPolicy`, `embedOrigins`, `addEmbedOrigin`, `updateEmbedOrigin`, `deleteEmbedOrigin` | [Workspace settings](WORKSPACE.md), [workspace identity](WORKSPACE.md#workspace-identity) |
@@ -196,6 +197,7 @@ resources through `AssinafyClient` instead.
 | `forAuth(string $baseUrl = Configuration::DEFAULT_BASE_URL): self` | Public/bootstrap client that sends no workspace credential. |
 | `forBearer(string $accessToken, string $accountId, string $baseUrl = Configuration::DEFAULT_BASE_URL): self` | Globally Bearer-authenticated workspace client. |
 | `accounts(): AccountResource` | Lazy, cached account resource. |
+| `retention(): DocumentRetentionResource` | Lazy, cached [document retention resource](#document-retention). |
 | `contracts(): ContractResource` | Lazy, cached document-contract resource. |
 | `scheduledSends(): ScheduledSendResource` | Lazy, cached [scheduled-send resource](SCHEDULED_SENDS.md). |
 | `envelopes(): EnvelopeResource` | Lazy, cached [envelope resource](ENVELOPES.md). |
@@ -571,11 +573,11 @@ rather than retry.
 |---|---|---|---|---|---|
 | `get(?string $accessToken = null)` | [`GET /v1/users/self`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself) | Workspace | No parameters; optional Bearer override, otherwise configured API-key or global-Bearer authentication. | Unwrapped `AuthUser`. The response may carry it directly in `data` or at `data.user` beside `data.accounts`; the SDK normalizes both. Not available to OAuth access tokens. | `200; 401, 403 OAuth token, 500` |
 | `stats(string $granularity = "monthly", ?string $month = null, ?string $accessToken = null)` | [`GET /v1/users/self/stats`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fstats) | Workspace | Optional `granularity: monthly\|daily`; SDK requires valid `month: YYYY-MM` for daily; optional Bearer override. | Unwrapped `DocumentStatsRow[]`, summed across the user's accounts. Not available to OAuth access tokens; use `accounts()->stats()`. | `200; 400, 401, 403 OAuth token, 500`. |
-| `notificationPreferences(?string $accessToken = null)` | [`GET /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | No parameters; optional Bearer override. | Full unwrapped 13-key `NotificationPreferences` boolean map. Not available to third-party OAuth applications. | `200; 401, 403 OAuth application, 500`. |
-| `updateNotificationPreferences(array $preferences, ?string $accessToken = null)` | [`PUT /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | Non-empty partial JSON map containing any documented key with a boolean value; omitted keys remain unchanged. | Full unwrapped 13-key map. Not available to third-party OAuth applications. | `200; 400, 401, 403 OAuth application, 500`. |
+| `notificationPreferences(?string $accessToken = null)` | [`GET /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | No parameters; optional Bearer override. | Full unwrapped 15-key `NotificationPreferences` boolean map. Not available to third-party OAuth applications. | `200; 401, 403 OAuth application, 500`. |
+| `updateNotificationPreferences(array $preferences, ?string $accessToken = null)` | [`PUT /v1/users/self/notification-preferences`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fusers%2Fself%2Fnotification-preferences) | Workspace | Non-empty partial JSON map containing any documented key with a boolean value; omitted keys remain unchanged. | Full unwrapped 15-key map. Not available to third-party OAuth applications. | `200; 400, 401, 403 OAuth application, 500`. |
 
 
-All 13 preferences default to `true`. They control owner-facing document and contract email; welcome,
+All 15 preferences default to `true`. They control owner-facing document, contract and plan email. Welcome,
 password-reset, invitation, account-deletion, and other account/security emails are not
 configurable. The read and update operations return this unwrapped shape:
 
@@ -593,9 +595,15 @@ configurable. The read and update operations return this unwrapped shape:
   "ContractRenewalNotice": true,
   "ContractExpiring": true,
   "ContractExpired": true,
-  "ContractRenewed": true
+  "ContractRenewed": true,
+  "PlanLimitNear": true,
+  "PlanLimitReached": true
 }
 ```
+
+Free workspace owners receive `PlanLimitNear` as they approach the monthly document limit and
+`PlanLimitReached` on the final document. Each notice goes out once per month per workspace.
+These personal preferences apply across workspaces and are separate from push and signer notifications.
 
 A partial update request may be as small as
 `{"DocumentAboutToExpire": false}`; the success response is still the full map above with that
@@ -619,7 +627,7 @@ closes). The `DocumentResource` methods below use the workspace credential.
 | `upload($filePath, $teamId = null)` | [`POST /v1/accounts/{accountId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments) | Workspace | Required multipart `file`: PDF, DOC, DOCX or ODT; optional `team_id` part files it under a team (Teams plan feature). | Unwrapped `Document`. | `200; 400, 401, 403 PlanRestricted, 500` |
 | `get($documentId, $expand = null)` | [`GET /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Path ID and optional `expand=envelope_id,envelope`. | Unwrapped `Document`. | `200; 401, 403, 404, 500` |
 | `list($page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments) | Workspace | Query: `status`, `envelope_id` (only that envelope's members), `method: virtual\|collect`, `search` (partial match on the document name, signer `full_name` or signer `email`), `tags` (comma-separated tag IDs; documents must carry ALL listed tags), `sort` (`name` or `updated_at`, `-` prefix for descending; default `-updated_at`), `page`, `per-page`. | Envelope with `data: Document[]` and normalized `pagination`. | `200; 400 envelope_id not text, 401, 403, 404, 500` |
-| `search($term, $page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2Fsearch) | Workspace | Query: `search` (matches the document name, signer `full_name` or signer `email`), `status`, `envelope_id`, `sort` (as in `list`), `page`, `per-page`. | Envelope with normalized `pagination`; entries are the compact document shape without `assignment` and `pages`. | `200; 400 envelope_id not text, 401, 403, 404, 500` |
+| `search($term, $page, $perPage, $filters)` | [`GET /v1/accounts/{accountId}/documents/search`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2Fsearch) | Workspace | Query: `search` (matches the document name, signer `full_name` or signer `email`), `status`, `envelope_id`, `sort` (as in `list`), `page`, `per-page`, `expand=awaiting_certification`. | Envelope with normalized `pagination`; entries are the compact document shape without `assignment` and `pages`. | `200; 400 envelope_id not text, 401, 403, 404, 500` |
 | `rename($documentId, $name)` | [`PATCH /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=patch&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Required JSON `{name}`. Only valid before signing starts. | Unwrapped `Document`. | `200; 400, 401, 404, 500` |
 | `delete($documentId, $unassignedOnly = false)` | [`DELETE /v1/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D) | Workspace | Path ID; query `unassigned_only=true` only when `$unassignedOnly` is set, which keeps a document that has an assignment (409 `DocumentAssigned`). Otherwise a `pending_signature` or `pending_identity_review` document is cancelled first, as `cancel()` does, and its signers and owner are told. | Envelope with `data: []`. | `200; 400 certificated or still processing, 401, 403, 404, 409 EnvelopeOpen, 500` |
 | `cancel($documentId)` | [`PUT /v1/documents/{documentId}/cancel`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fcancel) | Workspace (`documents:write`) | Path ID only. Allowed from `pending_signature` or `pending_identity_review`; the document moves to `rejected_by_user` and is kept with its files and history. A document of an open envelope is cancelled through the envelope. | Unwrapped `Document`. | `200; 400, 401, 403, 404, 409 EnvelopeOpen/DocumentClosed, 500` |
@@ -675,6 +683,11 @@ ordinary-assignment max-one/coupling rules, so the SDK preserves the supplied ar
 Certified documents cannot be deleted. The deletion route returns 400 for `certificated`; consult
 `statuses()` for other state restrictions. Completing a signing test in a shared workspace therefore
 leaves a certified record. Use an isolated disposable workspace when permanent cleanup is required.
+
+With `documents()->search('agreement', filters: ['expand' => 'awaiting_certification'])`,
+a row can have `status => 'pending_signature'` and `awaiting_certification => true` together.
+Everyone has signed and certification has yet to start. The flag is specific to expanded search
+results. Wait for `certificated` before downloading the certified PDF.
 
 ### Document helper methods
 
@@ -745,6 +758,63 @@ Signed renders require a certificated document and workspace credentials; otherw
 returns 404. Rendering can return 503 with `Retry-After`; the SDK does not retry automatically.
 Omitting `artifact` retains the original render; the API ignores other values. Certificate-only
 pages have no page IDs, and the digital-certificate seal is visible in the PAdES file.
+
+## Document retention
+
+Use `$retention = $client->retention();` as a workspace owner with an API key or user-session
+Bearer token. Marketplace OAuth applications cannot manage retention. Each method returns an array.
+Paths below start at `/v1`. Only `hidden()` has query parameters and only `setPeriod()` sends a body.
+All six operations return HTTP 200 on success. They can return 401 for missing credentials, 403
+for insufficient permissions, 404 for missing resources and 500 for server errors. An invalid
+period returns 400 if sent directly to the API.
+
+| Method | Request | SDK response |
+| --- | --- | --- |
+| `getPeriod()` | `GET /accounts/{accountId}/document-retention` | `['period' => null]` by default |
+| `setPeriod(?string $period)` | `PUT /accounts/{accountId}/document-retention` with `['period' => 'P12M']` | `['period' => 'P12M']` |
+| `get(string $documentId)` | `GET /documents/{documentId}/retention` | `['deletes_on' => '2027-01-08', 'kept' => false]` |
+| `keep(string $documentId)` | `PUT /documents/{documentId}/retention/keep` | `['deletes_on' => null, 'kept' => true]` |
+| `hidden(int $page = 1, int $perPage = 20)` | `GET /accounts/{accountId}/document-retention/hidden` with `['page' => 1, 'per-page' => 20]` | Paginated response below |
+| `restore(string $documentId)` | `PUT /accounts/{accountId}/document-retention/hidden/{documentId}/restore` | `['deletes_on' => null, 'kept' => true]` after restoration |
+
+The first four methods require an active, paid Pro or Enterprise plan or Enterprise contract
+(`403 PlanRestricted` otherwise). Owners on any plan can list and restore documents. The hidden
+list shows the most recently hidden first. Page numbers start at 1 and page sizes range from 1 to 100.
+
+```php
+$page = $client->retention()->hidden();
+$example = [
+    'status' => 200, 'message' => '',
+    'data' => [[
+        'id' => 'document-id', 'name' => 'Agreement.pdf',
+        'hidden_on' => '2027-01-08', 'erases_on' => '2027-02-07',
+    ]],
+    'pagination' => ['current_page' => 1, 'page_count' => 1, 'per_page' => 20, 'total_count' => 1],
+];
+```
+
+A document without a stored name has `name => null`. Hidden documents disappear from ordinary lists.
+Restore before erasure starts. Restoration returns the document to its team and permanently exempts
+it from retention. Restoring a visible document leaves its state unchanged. Trying to restore a document
+deleted by a member returns 404. Once erasure starts, restoration returns 410.
+
+**Changing the period affects documents that have already finished.** The SDK accepts `P3M`,
+`P6M`, `P12M`, `P24M`, `P60M` or explicit `null`. Other values raise `ValidationException` locally.
+The period starts on the day a document finishes by signing, rejection, cancellation or expiration.
+The earliest hiding date is the day after the last day of the period, adjusted to month end when
+needed. Drafts, pending signatures, identity reviews, ongoing or failed certification, open envelopes,
+tracked contracts and their related documents are excluded.
+
+Owners receive a notice at least seven days before hiding, covering up to 100 documents per day.
+`deletes_on` is the announced hiding date, or `null` without a notice. Calling `keep()` cancels that
+document's notice and protects it permanently. When a fully signed document is hidden, signers
+invited by email receive a download link valid until erasure.
+
+**Erasure removes files and signer data 30 days after hiding.** Changing the period or disabling it
+with `setPeriod(null)` withdraws outstanding notices but leaves hidden documents due for erasure.
+Loss of plan eligibility pauses retention, including erasure. Overdue erasures can run immediately
+when eligibility returns. Public verification by hash still reports authenticity, dates and counts,
+including `erased_at`. A valid verification result does not guarantee the file remains available.
 
 ## Contracts (`ContractResource`)
 
@@ -1016,7 +1086,7 @@ Operations above refer to the shared response schemas below. `?` means nullable.
 | `OAuthRevokeRequest` | Required `token`, `client_id`; optional `token_type_hint: access_token\|refresh_token` and confidential-client `client_secret`. |
 | `AuthUser` | `id`, `name`, `email`, `telephone?`, `government_id?`, `is_email_verified`, `has_accepted_terms`, `language?: "pt-BR"\|"en"`, `created_at`, `to_be_deleted_at?`. Dates are ISO-8601 date-times. |
 | `AuthAccount` | `id`, `name`, `roles: string[]`, `is_delete_allowed: boolean`, `created_at`. |
-| `NotificationPreferences` | 13 boolean keys: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`, `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`. All are returned and default to true. |
+| `NotificationPreferences` | 15 boolean keys: `DocumentCompleted`, `SignerDeclined`, `DocumentCancelled`, `DocumentAboutToExpire`, `DocumentExpired`, `DocumentExpirationReset`, `DocumentProcessingFailed`, `TemplateProcessingFailed`, `SignerWhatsappFailed`, `ContractRenewalNotice`, `ContractExpiring`, `ContractExpired`, `ContractRenewed`, `PlanLimitNear`, `PlanLimitReached`. All are returned and default to true. |
 
 ### Account, signer, and tag schemas
 
@@ -1034,11 +1104,11 @@ Operations above refer to the shared response schemas below. `?` means nullable.
 
 | Schema | Fields |
 |---|---|
-| `Document` | `resource` (single responses), `id`, `account_id`, `template_id?`, `team_id?` (`null` when the whole workspace sees it), `name`, `status`, `artifacts: object`, `is_closed`, `signing_url`, `verification_code?`, `verification_url?` (both `null` until `certificated`), `decline_reason?`, `declined_by: Signer?`, `tags: {id,name,color?}[]`, `assignment: Assignment?`, `pages: DocumentPage[]`, `envelope_id?` and `envelope: {id,name}?` (only with `expand` on `get()`), `has_contract` (only on `get()` by the workspace; a missing key means unknown), `created_at`, `updated_at`. |
+| `Document` | `resource` (single responses), `id`, `account_id`, `template_id?`, `team_id?` (`null` when the whole workspace sees it), `name`, `status`, `artifacts: object`, `is_closed`, `awaiting_certification?: bool` (only on expanded search results when requested), `signing_url`, `verification_code?`, `verification_url?` (both `null` until `certificated`), `decline_reason?`, `declined_by: Signer?`, `tags: {id,name,color?}[]`, `assignment: Assignment?`, `pages: DocumentPage[]`, `envelope_id?` and `envelope: {id,name}?` (only with `expand` on `get()`), `has_contract` (only on `get()` by the workspace; a missing key means unknown), `created_at`, `updated_at`. |
 | `DocumentPage` | `id`, `number: integer`, `height: integer`, `width: integer`, `download_url`. |
 | `SigningDocument` | An open code may include `require_scroll_to_end: boolean` on expansion. Every `Document` field plus `current_signer` (`Signer` plus `verification_method`, `notification_methods?`, `completed`), `is_signer_access_closed: boolean`, `certified_copy: {available, notification_method: Email\|Whatsapp?, resends_left: integer?}`. The assignment carries only this signer's items and leaves out the other signers, `signing_urls`, copy receivers and `summary`. Once the code is closed, only `id`, `name`, `status`, these three, and `envelope` when requested. |
 | `DocumentStatus` | `code`, `deletable: boolean`. Catalog codes: `uploading`, `uploaded`, `metadata_processing`, `metadata_ready`, `expired`, `certificating`, `certificated`, `rejected_by_signer`, `pending_signature`, `pending_identity_review`, `rejected_by_user`, `failed`. `ready` is not a document status, so `DocumentResource::STATUS_READY` is deprecated. |
-| `DocumentVerification` | `hash`, `id?`, `agreement_code?: string?` (the agreement code printed on the certificate; may be absent — sandbox omits it — or null, so read it with `$result['agreement_code'] ?? null`), `status?`, `page_count: string?`, `signer_count: string?`, `completed_count: integer?`, `completed_at?`, `certificated_at?` (when certification was recorded; `null` when unknown), `verified_at`, `is_valid`, `message`. Note that the published types of page and signer count are strings. |
+| `DocumentVerification` | `hash`, `id?`, `agreement_code?: string?` (the agreement code printed on the certificate; may be absent or null, so read it with `$result['agreement_code'] ?? null`), `status?`, `page_count: string?`, `signer_count: string?`, `completed_count: integer?`, `completed_at?`, `certificated_at?` (when certification was recorded; `null` when unknown), `verified_at`, `is_valid`, `message`, `erased_at: string?` (erasure timestamp or null). Note that the published types of page and signer count are strings. |
 | `DocumentActivity` | `id: integer`, `event`, `message`, `payload: object?`, `origin: {ip, user-agent}?`, `created_at` ISO-8601 date-time. |
 | `DocumentStatsRow` | `period`, `documents_uploaded`, `documents_sent`, `signature_requests`, `signature_requests_notification_email`, `signature_requests_notification_whatsapp`, `signature_requests_verification_email`, `signature_requests_verification_whatsapp`, `signature_requests_verification_digital_certificate`, `signature_requests_viewed`, `signature_requests_completed`, `documents_certified`; all metrics except `period` are integers. |
 

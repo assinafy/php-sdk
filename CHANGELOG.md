@@ -3,6 +3,13 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.4.0] - 2026-12-18
+
+### Added
+
+- Manage the workspace retention period, protect individual documents and restore hidden documents through `retention()`.
+- Configure the monthly Free plan email alerts `PlanLimitNear` and `PlanLimitReached` with `users()->updateNotificationPreferences()`.
+
 ## [3.3.0] - 2026-12-17
 
 ### Added
