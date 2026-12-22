@@ -163,6 +163,10 @@ because sending for signature notifies signers. Billing and subscriptions, works
 credentials and administration are unavailable to marketplace applications. This includes
 [document retention](API_REFERENCE.md#document-retention) and personal email preferences.
 Neither `documents:write` nor `account:read` grants access to those settings.
+The issuer never grants `account:write` to marketplace clients. Use the participant’s own
+access code for [workflow, approval and handoff](SIGNER_DELIVERY.md#approvals-and-handoffs).
+Sender replacement requires the original sender’s workspace permissions. A Bearer token
+alone does not establish eligibility.
 
 ## Begin authorization
 

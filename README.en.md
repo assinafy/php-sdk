@@ -140,6 +140,12 @@ To require scrolling, set `['require_scroll_to_end' => true]` in the assignment 
 One contact can [sign in two capacities](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
 with one signature.
 
+On paid plans, include `approvers` in both the estimate and the assignment. Everyone must approve
+before the first signing invitation goes out. After verification, check `signerSession()->workflow()`
+and offer `approve()` to an approver. With `allow_handoff`, an eligible signer can transfer the
+request once. The sender can also preview the cost and replace a pending signer.
+See [approvals and handoffs](docs/SIGNER_DELIVERY.md#approvals-and-handoffs).
+
 For `collect`, fetch fields with `fields()->list(includeStandard: true)` and send `entries` with
 `page_id`, `signer_id`, `field_id` and `display_settings`. Final values use `itemId`, `fieldId`,
 `pageId` and `value`. Save `signature` and `initial` images before signing, even without an initial
@@ -204,6 +210,14 @@ read `getRetryAfter()` and `getRateLimit()`; the SDK never retries automatically
 composer install
 composer check
 ASSINAFY_INTEGRATION=1 composer test:integration -- --filter OAuth
+```
+
+To upload, read and delete a test PDF, set `ASSINAFY_ACCOUNT_ID` and `ASSINAFY_API_KEY` in the
+environment. For OAuth, set `ASSINAFY_AUTH_MODE=oauth` and `ASSINAFY_OAUTH_ACCESS_TOKEN` for that
+workspace with `documents:read` and `documents:write` instead of the key.
+
+```bash
+ASSINAFY_INTEGRATION=1 composer test:integration -- --filter testDocumentUploadGetActivitiesAndDelete
 ```
 
 Unit tests use no network. Full integration needs sandbox credentials, a disposable workspace for

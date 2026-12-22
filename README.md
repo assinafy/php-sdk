@@ -138,6 +138,12 @@ a `sign()` somente quando o signatário tiver rolado até o fim. Em `signMultipl
 para todos os documentos. Veja [como assinar em duas qualidades](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
 com o mesmo contato e uma única assinatura.
 
+Em planos pagos, inclua `approvers` na estimativa e na criação da atribuição. Todos os aprovadores
+precisam aprovar antes do primeiro convite para assinatura. Após a verificação, consulte
+`signerSession()->workflow()` e ofereça `approve()` ao aprovador. Com `allow_handoff`, um signatário
+elegível pode transferir a solicitação uma vez. O remetente também pode consultar o custo e
+substituir um signatário pendente. Veja [aprovação e transferência](docs/SIGNER_DELIVERY.md#approvals-and-handoffs).
+
 Em `collect`, obtenha campos com `fields()->list(includeStandard: true)` e envie `entries` com
 `page_id`, `signer_id`, `field_id` e `display_settings`. Os valores finais usam `itemId`, `fieldId`,
 `pageId` e `value`. Salve imagens `signature` e `initial` antes de assinar, mesmo sem campo de rubrica.
@@ -201,6 +207,14 @@ consulte `getRetryAfter()` e `getRateLimit()`; o SDK não repete chamadas automa
 composer install
 composer check
 ASSINAFY_INTEGRATION=1 composer test:integration -- --filter OAuth
+```
+
+Para enviar, consultar e excluir um PDF de teste, defina `ASSINAFY_ACCOUNT_ID` e `ASSINAFY_API_KEY`
+no ambiente. Para usar OAuth, substitua a chave por `ASSINAFY_AUTH_MODE=oauth` e
+`ASSINAFY_OAUTH_ACCESS_TOKEN` da mesma conta com `documents:read` e `documents:write`.
+
+```bash
+ASSINAFY_INTEGRATION=1 composer test:integration -- --filter testDocumentUploadGetActivitiesAndDelete
 ```
 
 Testes unitários não usam rede. Integração completa exige credenciais de sandbox, conta descartável

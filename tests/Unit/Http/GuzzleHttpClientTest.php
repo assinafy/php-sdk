@@ -113,6 +113,8 @@ final class GuzzleHttpClientTest extends TestCase
                     'setWatchers' => fn () => $documents->setWatchers('d1', ['s1']),
                     'workspaceSignerCapacities' => fn () => $client->assignments()->signerCapacities('d1'),
                     'notificationHistory' => fn () => $client->assignments()->notificationHistory('d1'),
+                    'previewReplacement' => fn () => $client->assignments()->previewReplacement('d1', 's1'),
+                    'replaceSigner' => fn () => $client->assignments()->replaceSigner('d1', 's1', 's2', ['d1'], 'Director'),
                     'scheduleAssignment' => fn () => $client->assignments()->schedule('d1', ['s1'], 1800000000),
                     'scheduleEnvelope' => fn () => $client->envelopes()->schedule([
                         'name' => 'Agreement', 'signers' => [['id' => 's1']],
@@ -138,6 +140,15 @@ final class GuzzleHttpClientTest extends TestCase
                     'isFullySigned' => fn () => $documents->isFullySigned('d1'),
                     'progress' => fn () => $documents->getSigningProgress('d1'),
                     'signerSelf' => fn () => $client->signerSession()->self('signer-code'),
+                    'signerWorkflow' => fn () => $client->signerSession()->workflow('signer-code'),
+                    'signerApprove' => fn () => $client->signerSession()->approve('signer-code', true),
+                    'signerHandoff' => fn () => $client->signerSession()->handoff(
+                        'signer-code',
+                        ['d1'],
+                        'Recipient',
+                        'New director',
+                        'new@example.com'
+                    ),
                     'signerTerms' => fn () => $client->signerSession()->acceptTerms('signer-code'),
                     'signerStopReminders' => fn () => $client->signerSession()->stopReminders('signer-code'),
                     'signerLanguage' => fn () => $client->signerSession()->setLanguage('signer-code', 'en'),

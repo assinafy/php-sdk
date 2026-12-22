@@ -66,6 +66,8 @@ the iframe, runs the handshake, follows the frame height and delivers these even
 Give the iframe a descriptive title and `allow="clipboard-write; fullscreen"`. On every `load`,
 send `{v: 1, type: 'assinafy:hello'}` to the exact Assinafy app origin every 500 ms, stopping on
 `ready`, `error`, or after ten seconds. Restart this handshake if the frame reloads.
+The browser SDK emits `handshake_timeout` after 12.5 seconds without a response. Check that
+the page can load the frame and mint a new single-use session before reopening it.
 
 Accept a message only when both `event.origin` equals the expected app origin and
 `event.source` equals your iframe's `contentWindow`. Require `event.data.v === 1` and the

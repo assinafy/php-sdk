@@ -4,6 +4,14 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.5.0
+
+Existing integrations need no changes. On paid plans, pass the same `approvers` and
+`allow_handoff` options when estimating and creating an assignment. Filtered approver arrays
+keep their order and are sent as lists. Check [the participant’s role](docs/SIGNER_DELIVERY.md#approvals-and-handoffs)
+before offering actions. Count signatures using `signer_signed_document`. Approval is a separate event.
+The User-Agent is `Assinafy-PHP-SDK/v3.5.0`.
+
 ## Upgrading to 3.4.0
 
 Existing calls need no changes. If you validate the complete email preference map, allow

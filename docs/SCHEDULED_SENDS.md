@@ -31,6 +31,10 @@ $request = [
 ];
 ```
 
+Use [`approvers` and `allow_handoff`](SIGNER_DELIVERY.md#approvals-and-handoffs) in assignment
+options for a review step or a one-time transfer. Scheduled envelopes accept `allow_handoff`
+on the envelope itself. The API checks eligibility again when sending.
+
 Pass `require_scroll_to_end` as a boolean in the assignment options to require
 [scroll confirmation](SIGNER_DELIVERY.md#scroll-confirmation) at signing. Use existing workspace signers. Collect assignments require the usual page entries. The document
 must be eligible for an assignment. Scheduling stores the request; it creates no assignment,

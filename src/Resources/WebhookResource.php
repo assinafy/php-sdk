@@ -34,6 +34,10 @@ class WebhookResource extends AbstractResource
     public const EVENT_DOCUMENT_METADATA_READY = 'document_metadata_ready';
     public const EVENT_DOCUMENT_PREPARED = 'document_prepared';
     public const EVENT_ASSIGNMENT_CREATED = 'assignment_created';
+    public const EVENT_DOCUMENT_APPROVED = 'document_approved';
+    public const EVENT_APPROVAL_REJECTED = 'approval_rejected';
+    public const EVENT_SIGNER_HANDOFF = 'signer_handoff';
+    public const EVENT_SIGNER_REPLACED = 'signer_replaced';
     public const EVENT_SIGNATURE_REQUESTED = 'signature_requested';
     public const EVENT_DOCUMENT_READY = 'document_ready';
     /** Signing deadline under 24 hours away; signers still to sign were warned. No payload. */

@@ -23,6 +23,74 @@ final class AssignmentResourceTest extends TestCase
         $this->assignments = new AssignmentResource($this->http, $config);
     }
 
+    public function testApproversStayAListDuringPricingAndCreation(): void
+    {
+        $reviewer = ['id' => 'reviewer', 'verification_method' => 'Whatsapp'];
+        foreach (['estimateCost', 'create'] as $operation) {
+            $this->http->queueJson(200, []);
+            $this->assignments->{$operation}('doc', ['signer'], options: [
+                'approvers' => [3 => $reviewer], 'allow_handoff' => true,
+            ]);
+            self::assertSame([
+                'method' => 'virtual', 'signers' => [['id' => 'signer']],
+                'approvers' => [$reviewer], 'allow_handoff' => true,
+            ], $this->http->lastCall()['body']);
+        }
+    }
+
+    public function testReplacementUsesPreviewOrderAndPreservesZeroCeiling(): void
+    {
+        $preview = [
+            'documents' => [['id' => 'd2', 'name' => 'Terms'], ['id' => 'd1', 'name' => 'Annex']],
+            'channels' => ['Email'], 'credits' => 0,
+        ];
+        $this->http->queueJson(200, $preview)->queueJson(200, []);
+        self::assertSame($preview, $this->assignments->previewReplacement('doc/id', 'old/id'));
+        self::assertSame([], $this->assignments->replaceSigner(
+            'doc/id',
+            'old/id',
+            'new',
+            [4 => 'd2', 8 => 'd1'],
+            'New director',
+            0
+        ));
+        $path = 'documents/doc%2Fid/signers/old%2Fid/replacement';
+        self::assertSame([$path, $path], array_column($this->http->calls, 'uri'));
+        self::assertSame(['GET', 'POST'], array_column($this->http->calls, 'method'));
+        self::assertSame([
+            'document_ids' => ['d2', 'd1'], 'reason' => 'New director', 'signer_id' => 'new', 'max_total_credits' => 0,
+        ], $this->http->lastCall()['body']);
+        self::assertSame([], $this->http->lastCall()['query']);
+
+        $this->http->queueJson(200, []);
+        $this->assignments->replaceSigner('doc', 'old', 'new', ['doc'], 'New director');
+        self::assertArrayNotHasKey('max_total_credits', $this->http->lastCall()['body']);
+    }
+
+    public function testReplacementRequiresWorkspaceCredentialsAndValidInput(): void
+    {
+        $public = new AssignmentResource($this->http, Configuration::forPublic());
+        $operations = [
+            fn () => $public->previewReplacement('d', 'old'),
+            fn () => $public->replaceSigner('d', 'old', 'new', ['d'], 'Director'),
+            fn () => $this->assignments->replaceSigner('d', 'old', '', ['d'], 'Director'),
+            fn () => $this->assignments->replaceSigner('d', 'old', 'new', [], 'Director'),
+            fn () => $this->assignments->replaceSigner('d', 'old', 'new', ['d', ' '], 'Director'),
+            fn () => $this->assignments->replaceSigner('d', 'old', 'new', ['d'], ' '),
+            fn () => $this->assignments->replaceSigner('d', 'old', 'new', ['d'], '<b>Director</b>'),
+            fn () => $this->assignments->replaceSigner('d', 'old', 'new', ['d'], 'Director', NAN),
+            fn () => $this->assignments->replaceSigner('d', 'old', 'new', ['d'], 'Director', -1),
+        ];
+        foreach ($operations as $operation) {
+            try {
+                $operation();
+                self::fail('Invalid replacement accepted');
+            } catch (ValidationException) {
+                self::assertSame([], $this->http->calls);
+            }
+        }
+    }
+
     public function testSignerCapacityIsPreservedForCreationAndEstimation(): void
     {
         foreach (['create', 'estimateCost'] as $operation) {

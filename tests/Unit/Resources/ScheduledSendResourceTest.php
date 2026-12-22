@@ -21,6 +21,7 @@ final class ScheduledSendResourceTest extends TestCase
             'id' => 'signer', 'sign_as' => 'Witness', 'notification_methods' => [4 => 'Email'],
         ]], 1800000000, options: [
             'expires_at' => 1800010000, 'send_at' => 1, 'copy_receivers' => [4 => 'copy'], 'require_scroll_to_end' => true,
+            'approvers' => [5 => ['id' => 'reviewer']], 'allow_handoff' => false,
         ]);
         self::assertSame(['id' => 'send', 'status' => 'pending'], $result);
         self::assertSame('documents/doc%2Fid/scheduled-sends', $http->lastCall()['uri']);
@@ -28,7 +29,8 @@ final class ScheduledSendResourceTest extends TestCase
         self::assertSame([
             'method' => 'virtual',
             'signers' => [['id' => 'signer', 'notification_methods' => ['Email'], 'sign_as' => 'Witness']],
-            'send_at' => 1800000000, 'copy_receivers' => ['copy'], 'require_scroll_to_end' => true, 'expires_at' => 1800010000,
+            'send_at' => 1800000000, 'copy_receivers' => ['copy'], 'require_scroll_to_end' => true,
+            'approvers' => [['id' => 'reviewer']], 'allow_handoff' => false, 'expires_at' => 1800010000,
         ], $http->lastCall()['body']);
     }
 

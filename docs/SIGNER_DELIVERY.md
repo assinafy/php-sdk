@@ -1,7 +1,13 @@
 # Signer delivery, capacities and observers
 
-Use `$client->signerSession()` and `$client->signerDocuments()` with a public client, for example
-`AssinafyClient::forAuth(Configuration::DEFAULT_BASE_URL)`. These routes use a signer access code
+Use the workspace client `$client` for sender actions and a public client for participants.
+Create both against the same API origin.
+
+```php
+$public = Assinafy\SDK\AssinafyClient::forAuth($client->getConfig()->getBaseUrl());
+```
+
+The participant routes use a signer access code
 or a download token, never the workspace API key or OAuth Bearer credential. The SDK strips
 workspace credentials if an authenticated client is used. Keep access codes, download tokens and
 links out of logs. A download token is different from a signer access code.
@@ -11,6 +17,139 @@ Signer document reads use the same isolation. `signerDocuments()->get()`,
 plus the signer access code, return the unwrapped document or raw bytes, and never send workspace
 credentials. These methods expose only the original document and renders; signed artifacts remain
 workspace-authorized or use the certified-copy delivery flow below.
+
+## Approvals and handoffs
+
+On a paid plan, the sender can require approval before anyone signs. Supply at least one signer.
+Each approver must be a different workspace contact and cannot also sign this document. Reviewers
+use `Email` by default or `Whatsapp` with a registered phone. Include them in the estimate so it
+prices their invitations. A signer with `sign_as: Approve` still signs and counts as a signer.
+
+```php
+$signers = [['id' => 'signer-id', 'verification_method' => 'Email']];
+$options = [
+    'approvers' => [['id' => 'reviewer-id', 'verification_method' => 'Email']],
+    'allow_handoff' => true,
+];
+$assignments = $client->assignments();
+$quote = $assignments->estimateCost($documentId, $signers, options: $options);
+if (!$quote['has_sufficient_resources']) {
+    throw new RuntimeException($quote['blocking_reason'] ?? 'Insufficient resources');
+}
+$options['max_total_credits'] = $quote['total_credits'];
+$assignment = $assignments->create($documentId, $signers, options: $options);
+```
+
+Both requests send `method: virtual`, `signers` and the options at the top level. The
+[estimate and assignment](API_REFERENCE.md#assignment-schemas) keep their usual shapes.
+Only reviewers receive invitations initially. Their approval adds no signature, field or
+entry to the signer count. Once all approve, the first group of signers is invited.
+A rejection stops the request. Track `document_approved` and `approval_rejected` separately
+from `signer_signed_document`.
+
+After `verifyCode()`, read the role with the participant's own code. The three participant
+operations below send only `['signer-access-code' => '<signer-access-code>']` in the query.
+
+```php
+$session = $public->signerSession();
+$workflow = $session->workflow($accessCode); // GET /signers/workflow, no body
+// Approver response
+['role' => 'approver', 'handoff' => null];
+// Signer response when a transfer is available
+[
+    'role' => 'signer',
+    'handoff' => [
+        'documents' => [['id' => 'document-id', 'name' => 'Terms.pdf']],
+        'channels' => ['Email'],
+        'credits' => 0,
+    ],
+];
+```
+
+For an `approver`, show the document and wait for an explicit decision. Approval uses
+`POST /signers/approve` and returns `[]`. Calling `approve($accessCode)` sends no body.
+When scrolling is required, only pass true after the viewer reaches the end. Approval
+sends `['scrolled_to_end' => true]` in the JSON body. Signing uses a query parameter.
+
+```php
+if ($workflow['role'] === 'approver' && $decision === 'approve') {
+    $session->approve($accessCode, scrolledToEnd: $reachedEnd);
+} elseif ($workflow['role'] === 'approver' && $decision === 'reject') {
+    $session->decline($documentId, $assignmentId, $accessCode, $reason);
+}
+```
+
+For a `signer`, hide the transfer action when `handoff` is null. Otherwise show every
+listed document and require confirmation. The sender must have enabled `allow_handoff`
+(default false). Only verified, active Email or Whatsapp signers outside embedded signing
+can transfer. The new recipient must be new to the workspace and must verify independently.
+
+```php
+$pending = $workflow['handoff'];
+if ($pending !== null && $confirmed && $pending['channels'] === ['Email']) {
+    $session->handoff(
+        $accessCode,
+        array_column($pending['documents'], 'id'),
+        'New Recipient',
+        'New director',
+        email: 'new@example.com',
+    );
+}
+// POST /signers/handoff sends this body and returns []
+[
+    'document_ids' => ['document-id'], 'full_name' => 'New Recipient',
+    'reason' => 'New director', 'email' => 'new@example.com',
+];
+```
+
+For `Whatsapp`, use `whatsappPhoneNumber` to send `whatsapp_phone_number` in place of
+`email`. The original invitation channel and price apply. An envelope requires all remaining
+eligible documents in the returned order and incurs one invitation. The old pending links
+expire. The new recipient cannot transfer again.
+
+## Sender replacement
+
+The original sender can replace a pending Email or Whatsapp signer with another existing
+workspace contact on a paid plan, even if participant handoff is disabled. Use the sender's
+workspace credentials. The sender needs access to every affected document. The new signer
+must be reachable on the listed channels and outside the document or envelope. An approver
+or embedded signer is ineligible.
+
+```php
+$assignments = $client->assignments();
+$preview = $assignments->previewReplacement($documentId, $signerId);
+// GET /documents/{documentId}/signers/{signerId}/replacement has no query or body
+[
+    'documents' => [
+        ['id' => 'terms-id', 'name' => 'Terms.pdf'],
+        ['id' => 'annex-id', 'name' => 'Annex.pdf'],
+    ],
+    'channels' => ['Email'], 'credits' => 0,
+];
+
+// Use the preview the sender confirmed, including a zero credit ceiling.
+if ($confirmed) {
+    $assignments->replaceSigner(
+        $documentId,
+        $signerId,
+        'new-signer-id',
+        array_column($preview['documents'], 'id'),
+        'New director',
+        maxTotalCredits: $preview['credits'],
+    );
+}
+// POST /documents/{documentId}/signers/{signerId}/replacement sends this body and returns []
+[
+    'document_ids' => ['terms-id', 'annex-id'], 'reason' => 'New director',
+    'signer_id' => 'new-signer-id', 'max_total_credits' => 0,
+];
+```
+
+Omitting the ceiling leaves the price uncapped. The current step determines when the invitation
+goes out. Existing signatures, field positions and signing steps remain in place.
+Both transfer operations require a plain-text reason of 1–255 characters. On HTTP 409,
+read the scope and cost again and ask for a fresh decision. Never replay a transfer automatically.
+See the [webhook payloads](API_REFERENCE.md#event-catalog) for `signer_handoff` and `signer_replaced`.
 
 ## Scroll confirmation
 

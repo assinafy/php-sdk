@@ -3,6 +3,18 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.5.0] - 2026-12-22
+
+### Added
+
+- Read a participant’s role with `signerSession()->workflow()`, approve a document with `approve()` and transfer pending documents with `handoff()`.
+- Preview invitation costs and replace a pending signer with `assignments()->previewReplacement()` and `replaceSigner()`.
+- Subscribe to `document_approved`, `approval_rejected`, `signer_handoff` and `signer_replaced` using `WebhookResource` constants.
+
+### Fixed
+
+- Preserve filtered approver lists as JSON arrays in estimates, assignments and scheduled sends.
+
 ## [3.4.0] - 2026-12-18
 
 ### Added

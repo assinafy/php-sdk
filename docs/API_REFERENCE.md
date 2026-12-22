@@ -5,7 +5,7 @@ This reference maps every public resource method in this SDK to the Assinafy API
 - <https://api.assinafy.com.br/v1/docs>
 - <https://api.assinafy.com.br/v1/docs/openapi.json>
 
-This reference describes SDK version 3.4.0. Install published releases with
+This reference describes SDK version 3.5.0. Install published releases with
 `composer require assinafy/php-sdk` and use the documentation shipped with the selected tag.
 See [INSTALLATION.md](INSTALLATION.md) for setup.
 
@@ -434,6 +434,10 @@ signers[]               required for virtual; a collect assignment may pass [] a
   sign_as               capacity code, defaults to Sign
   step                  positive sequential-signing step
   embedded              boolean, default false; Email or Whatsapp verification; Embed feature
+approvers[]             distinct workspace contacts, paid plans only, at least one signer required
+  id*                   reviewer ID, separate from all signer IDs
+  verification_method   "Email" (default) or "Whatsapp"
+allow_handoff           boolean, default false, paid plans only
 entries[]               required in practice for collect
   page_id
   fields[]
@@ -465,6 +469,10 @@ upper-left corner. The rectangle must remain inside the selected page's `width` 
 API does not clamp out-of-bounds values. The containing collect-field object does not mark
 `display_settings` required, but once supplied all five starred component properties are required.
 
+See [approvals and handoffs](SIGNER_DELIVERY.md#approvals-and-handoffs) for the review step,
+invitation pricing, and sender replacement. Approval adds no signature and differs from a signer
+using the `Approve` capacity.
+
 See [signing in two capacities](SIGNER_DELIVERY.md#signer-capacity-on-the-certificate) for repeated signer IDs.
 
 When `step` is supplied, every signer must have one and steps must be contiguous from 1. An
@@ -485,7 +493,9 @@ branch on `getErrors()['code'] === AssignmentResource::ERROR_DIGITAL_CERTIFICATE
 |---|---|---|---|---|---|
 | `create($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments) | Workspace | Required JSON in [Assignment creation body](#assignment-creation-body). String signer IDs are normalized to `{id}`. SDK validates the ordinary max-one/coupling rules and requires a DigitalCertificate signer to use `virtual` and be alone in its step; the API answers 400 for `embedded: true` with DigitalCertificate or IdDocumentFaceMatchBasic. | Unwrapped `Assignment`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 409 CreditCeilingExceeded, 500` |
 | `list($page, $perPage, $filters)` | [`GET /v1/assignments`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fassignments) | Workspace | Query `accountId` (required unless the request uses an OAuth token; supplied from `Configuration`), `page`, `per-page`, and `sort` through `$filters`: `created_at` (default, oldest first), `expires_at` or `id`, with a `-` prefix for descending. | Envelope with `data: Assignment[]` and normalized `pagination`. | `200; 400, 401, 403, 404, 500` |
-| `estimateCost($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2Festimate-cost) | Workspace | Published JSON properties are optional `method: virtual\|collect`, `signers: [{verification_method?, notification_methods?, sign_as?}]`, and `entries: object[]`; signer IDs are not part of estimate entries, and `sign_as` does not change the price. The SDK requires at least one signer in both modes, plus entries for collect and rejects DigitalCertificate unless the method is `virtual`. The API answers 400 when a DigitalCertificate signer shares its step or an embedded signer uses DigitalCertificate or IdDocumentFaceMatchBasic. | Unwrapped `CostEstimate`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 500` |
+| `estimateCost($documentId, $signers, $method, $options)` | [`POST /v1/documents/{documentId}/assignments/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2Festimate-cost) | Workspace | JSON `method`, `signers`, `entries`, `approvers` and `allow_handoff` follow the [creation body](#assignment-creation-body). Signer IDs are optional for ordinary estimates. Supply them for approvals and repeated capacities. Include the reviewers to price their invitations. The SDK requires at least one signer in both modes, plus entries for collect and rejects DigitalCertificate unless the method is `virtual`. The API answers 400 when a DigitalCertificate signer shares its step or an embedded signer uses DigitalCertificate or IdDocumentFaceMatchBasic. | Unwrapped `CostEstimate`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 500` |
+| `previewReplacement($documentId, $signerId)` | [`GET /v1/documents/{documentId}/signers/{signerId}/replacement`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fsigners%2F%7BsignerId%7D%2Freplacement) | Workspace, original sender | Pending Email or Whatsapp signer on a paid plan. No query or body. | [Ordered documents, channels and credits](SIGNER_DELIVERY.md#sender-replacement). | `200, 401, 403, 404, 409, 500` |
+| `replaceSigner($documentId, $signerId, $replacementSignerId, $documentIds, $reason, $maxTotalCredits = null)` | [`POST /v1/documents/{documentId}/signers/{signerId}/replacement`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fsigners%2F%7BsignerId%7D%2Freplacement) | Workspace, original sender | JSON `{document_ids, signer_id, reason, max_total_credits?}` from the [confirmed preview](SIGNER_DELIVERY.md#sender-replacement). | `[]` | `200, 400, 401, 403, 404, 409, 500` |
 | `resend($documentId, $assignmentId, $signerId)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fresend) | Workspace | Path parameters only. | Unwrapped `{is_sent, document_id, signer_id}`. | `200; 400 not pending, past its deadline, already signed, earlier step, or reminded within 2 minutes or 10 times in 24 hours, 401, 403, 404, 500` |
 | `estimateResendCost($documentId, $assignmentId, $signerId)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Festimate-resend-cost) | Workspace | Path parameters only. | Unwrapped `ResendCostEstimate`. | `200; 401, 500` |
 | `resetExpiration($documentId, $assignmentId, $expiresAt)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Freset-expiration) | Workspace | Required JSON body with the `expires_at` key: an ISO-8601 date or date-time at least one hour in the future, or `null` to remove the expiration. A missing offset means UTC; a date alone means 23:59 UTC. Not allowed once the document is closed. | Unwrapped `Assignment`; `expires_at` is `null` after clearing. | `200; 400, 401, 404, 500` |
@@ -720,8 +730,8 @@ public info and send-token use no workspace credential. Signer actions still req
 The permission approved by consent must cover the call; inspect `WWW-Authenticate` on an
 `insufficient_scope` response and reconnect with the required permission.
 
-The [test instructions](../README.en.md#testing) show how to run the same sandbox document tests
-with each authentication mode. Token issuance still requires a registered application and consent.
+The [test instructions](../README.en.md#returns-errors-and-tests) cover the document flow with
+each authentication mode. Token issuance requires a registered application and consent.
 
 ### Activity pages and signed renders
 
@@ -928,6 +938,9 @@ exchange returns. Assignment `signing_urls` do not contain the code.
 
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
+| `workflow($accessCode)` | [`GET /v1/signers/workflow`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2Fworkflow) | Verified participant | Signer code query only. | [Role and optional handoff](SIGNER_DELIVERY.md#approvals-and-handoffs). | `200, 400, 401, 403, 410, 500` |
+| `approve($accessCode, $scrolledToEnd = false)` | [`POST /v1/signers/approve`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fsigners%2Fapprove) | Verified approver | Signer code query. No body by default. Optional JSON `{"scrolled_to_end": true}` after reaching the end. | `[]` | `200, 400, 401, 403, 409, 410, 500` |
+| `handoff($accessCode, $documentIds, $fullName, $reason, $email = null, $whatsappPhoneNumber = null)` | [`POST /v1/signers/handoff`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fsigners%2Fhandoff) | Verified signer | Signer code query and JSON `{document_ids, full_name, reason, email?, whatsapp_phone_number?}`. Follow the [required channels](SIGNER_DELIVERY.md#approvals-and-handoffs). | `[]` | `200, 400, 401, 403, 409, 410, 500` |
 | `self($accessCode)` | [`GET /v1/signers/self`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fsigners%2Fself) | Signer | Access code query. | Unwrapped `SignerSelf`. | `200; 400, 401, 403 OAuth token instead of the code, 410, 500` |
 | `acceptTerms($accessCode)` | [`PUT /v1/signers/accept-terms`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Faccept-terms) | Signer | `signer-access-code` query; no request body. Verify Email/WhatsApp first. | Unwrapped `{full_name, email, has_accepted_terms}`. | `200; 400, 401, 410, 500` |
 | `stopReminders($accessCode)` | [`PUT /v1/signers/stop-reminders`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fsigners%2Fstop-reminders) | Signer | `signer-access-code` query; no request body or prior verification. Stops automatic reminders for the request, or its whole envelope. | Unwrapped empty list. | `200; 400 pending sequential step, 401, 410, 500` |
@@ -1273,6 +1286,10 @@ polymorphic objects without imposing a fixed resource shape.
 | `signer_whatsapp_verified` | Signer → Document | `signer_full_name`, `signer_whatsapp_phone_number` |
 | `signer_data_confirmed` | Signer → Document | `signer_full_name`, `signer_email`, `signer_whatsapp_phone_number`, `verification_method` |
 | `signer_viewed_document` | Signer → Document | `signer_full_name` |
+| `document_approved` | Signer → Document | `signer_full_name` |
+| `approval_rejected` | Signer → Document | `signer_full_name`, `reason` |
+| `signer_handoff` | Signer → Document | `signer_full_name`, `replacement_name`, `sender_name`, `sign_as`, `reason` |
+| `signer_replaced` | User → Document | `signer_full_name`, `replacement_name`, `sender_name`, `sign_as`, `reason` |
 | `signer_identity_verified` | Signer → Document | `signer_full_name`, `evidence` when available |
 | `signer_identity_verification_failed` | Signer → Document | `signer_full_name`, `reason` (`provider_declined`, `identity_binding_failed`, `workflow_capability_mismatch`, `reviewer_rejected`) |
 | `signer_identity_review_required` | Signer → Document | `signer_full_name`, `reason_codes` |
@@ -1285,7 +1302,7 @@ polymorphic objects without imposing a fixed resource shape.
 | `template_processed` | User → Template | none |
 | `template_processing_failed` | Account → Template | `error_message` |
 
-`assignment_created` and `document_metadata_ready` have no guaranteed order in the virtual pre-metadata flow. Consumers must tolerate new event fields and unknown event codes. The SDK exposes constants for all 37 documented events; `eventTypes()` remains the authoritative runtime catalog for future additions.
+`assignment_created` and `document_metadata_ready` have no guaranteed order in the virtual pre-metadata flow. Consumers must tolerate new event fields and unknown event codes. Use `WebhookResource::EVENT_*` constants for known events and `eventTypes()` for the current catalog.
 
 `document_ready` is sent once the document status is `certificated`; `artifacts` holds the signed
 files. Consumers should use the actual `Document.status` value delivered and tolerate future status
@@ -1297,7 +1314,7 @@ Assignment creation has eight named examples:
 
 | Example | Purpose |
 |---|---|
-| `AssignmentCreateVirtual` | Virtual request with signer IDs, sequential steps, and expiration. |
+| `AssignmentCreateVirtual` | Virtual request with signer IDs and sequential steps. |
 | `AssignmentCreateVirtualFull` | Same, with explicit Email and Whatsapp verification/notification methods. |
 | `AssignmentCreateCollect` | Collect request with page/field placements and display settings. |
 | `AssignmentCreateCollectFull` | Same, with explicit verification/notification methods. |
@@ -1317,9 +1334,14 @@ Representative request shapes, with identifiers replaced by placeholders:
       "verification_method": "Email",
       "notification_methods": ["Email"],
       "step": 1
+    },
+    {
+      "id": "second-signer-id",
+      "verification_method": "Whatsapp",
+      "notification_methods": ["Whatsapp"],
+      "step": 2
     }
-  ],
-  "expires_at": "2026-09-30T21:00:00Z"
+  ]
 }
 ```
 

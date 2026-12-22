@@ -199,8 +199,8 @@ class AssinafyClient
     /**
      * Assignments: request signatures on a document and manage those requests.
      *
-     * Create binds signers to a document and notifies them; the rest of the resource
-     * estimates cost, resends notifications, and extends deadlines.
+     * Estimate costs, request approvals and signatures, replace pending signers,
+     * resend notifications and manage deadlines.
      */
     public function assignments(): AssignmentResource
     {
@@ -304,8 +304,8 @@ class AssinafyClient
     /**
      * The signer's own session: everything a recipient does with their access code.
      *
-     * Accept terms, verify a one-time code, confirm data, upload a signature image,
-     * then sign or decline. Authenticated by the signer access code, not the API key.
+     * Verify the one-time code and check the participant's role before approval,
+     * handoff, signing or rejection. Authenticated by the signer access code.
      */
     public function signerSession(): SignerSessionResource
     {

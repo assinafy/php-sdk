@@ -21,6 +21,60 @@ final class SignerSessionResourceTest extends TestCase
         $this->session = new SignerSessionResource($this->http, new Configuration('k', 'a'));
     }
 
+    public function testWorkflowAndApprovalUseTheCodeAndExplicitBodyConfirmation(): void
+    {
+        $workflow = ['role' => 'approver', 'handoff' => null];
+        $this->http->queueJson(200, $workflow)->queueJson(200, [])->queueJson(200, []);
+        self::assertSame($workflow, $this->session->workflow('code'));
+        self::assertSame([], $this->session->approve('code'));
+        self::assertNull($this->http->lastCall()['body']);
+        self::assertSame([], $this->session->approve('code', scrolledToEnd: true));
+        self::assertSame(['scrolled_to_end' => true], $this->http->lastCall()['body']);
+        self::assertSame(['GET', 'POST', 'POST'], array_column($this->http->calls, 'method'));
+        self::assertSame(['signers/workflow', 'signers/approve', 'signers/approve'], array_column($this->http->calls, 'uri'));
+        foreach ($this->http->calls as $call) {
+            self::assertSame(['signer-access-code' => 'code'], $call['query']);
+        }
+    }
+
+    public function testHandoffPreservesScopeAndOnlySendsProvidedContactDetails(): void
+    {
+        foreach ([['new@example.com', null], [null, '+5548999990000']] as [$email, $phone]) {
+            $this->http->queueJson(200, []);
+            $result = $this->session->handoff('code', [2 => 'd2', 5 => 'd1'], 'New Recipient', str_repeat('á', 255), $email, $phone);
+            self::assertSame([], $result);
+            $call = $this->http->lastCall();
+            self::assertSame('POST', $call['method']);
+            self::assertSame('signers/handoff', $call['uri']);
+            self::assertSame(['signer-access-code' => 'code'], $call['query']);
+            self::assertSame(array_filter([
+                'document_ids' => ['d2', 'd1'], 'reason' => str_repeat('á', 255),
+                'full_name' => 'New Recipient', 'email' => $email, 'whatsapp_phone_number' => $phone,
+            ]), $call['body']);
+        }
+    }
+
+    public function testInvalidParticipantRequestsStopBeforeSending(): void
+    {
+        $operations = [
+            fn () => $this->session->workflow(' '),
+            fn () => $this->session->approve(''),
+            fn () => $this->session->handoff('code', ['d'], 'New Recipient', str_repeat('x', 256), 'new@example.com'),
+            fn () => $this->session->handoff('code', ['d'], 'New Recipient', 'Director'),
+            fn () => $this->session->handoff('code', ['d'], 'New Recipient', 'Director', 'invalid'),
+            fn () => $this->session->handoff('code', ['d'], 'New Recipient', 'Director', whatsappPhoneNumber: ' '),
+            fn () => $this->session->handoff('code', ['d'], 'New Recipient', ' ', 'new@example.com'),
+        ];
+        foreach ($operations as $operation) {
+            try {
+                $operation();
+                self::fail('Invalid participant request accepted');
+            } catch (ValidationException) {
+                self::assertSame([], $this->http->calls);
+            }
+        }
+    }
+
     public function testScrollRequirementIsReadAndConfirmedExplicitly(): void
     {
         $this->http->queueJson(200, ['require_scroll_to_end' => true])->queueJson(200, []);

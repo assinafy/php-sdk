@@ -336,6 +336,27 @@ abstract class AbstractResource
         }
     }
 
+    /**
+     * Both transfers require the exact pending documents in preview order.
+     * @param array<int, string> $documentIds
+     * @return array{document_ids: list<string>, reason: string}
+     */
+    protected function transferPayload(array $documentIds, #[\SensitiveParameter] string $reason): array
+    {
+        if (trim($reason) === '' || mb_strlen($reason) > 255 || strip_tags($reason) !== $reason) {
+            throw new ValidationException('Transfer reason must contain 1 to 255 plain text characters');
+        }
+
+        return [
+            'document_ids' => $this->stringList(
+                $documentIds,
+                'Document IDs must be non-empty strings',
+                'At least one pending document is required'
+            ),
+            'reason' => $reason,
+        ];
+    }
+
     /** `documents/{documentId}/assignments/{assignmentId}/signers/{signerId}` with encoded IDs. */
     protected function assignmentSignerPath(string $documentId, string $assignmentId, string $signerId): string
     {

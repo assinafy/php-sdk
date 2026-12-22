@@ -46,7 +46,9 @@ class EnvelopeResource extends AbstractResource
     /**
      * POST /accounts/{accountId}/envelopes. Documents must be metadata_ready and unassigned.
      * Request: ['name' => 'Agreement', 'signers' => [['id' => 'signer-id']],
-     * 'documents' => [['id' => 'document-id', 'signer_ids' => ['signer-id']]]].
+     * 'documents' => [['id' => 'document-id', 'signer_ids' => ['signer-id']]], 'allow_handoff' => true].
+     * Paid plans may enable one handoff of all remaining eligible documents per signer.
+     * The original invitation channel applies once for the envelope. The default is false.
      * Response: the DocumentEnvelope array illustrated in docs/ENVELOPES.md.
      * An optional Idempotency-Key replays the original result without charging again.
      * A 200 means creation succeeded; inspect notification_history for delivery failures.

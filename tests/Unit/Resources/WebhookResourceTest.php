@@ -329,6 +329,14 @@ final class WebhookResourceTest extends TestCase
         $this->assertSame('signature_request_opened', WebhookResource::EVENT_SIGNATURE_REQUEST_OPENED);
     }
 
+    public function testApprovalAndTransferEventsMatchTheCatalog(): void
+    {
+        self::assertSame('document_approved', WebhookResource::EVENT_DOCUMENT_APPROVED);
+        self::assertSame('approval_rejected', WebhookResource::EVENT_APPROVAL_REJECTED);
+        self::assertSame('signer_handoff', WebhookResource::EVENT_SIGNER_HANDOFF);
+        self::assertSame('signer_replaced', WebhookResource::EVENT_SIGNER_REPLACED);
+    }
+
     public function testContractEventConstantsMatchThePublishedIds(): void
     {
         $this->assertSame('document_contract_updated', WebhookResource::EVENT_DOCUMENT_CONTRACT_UPDATED);

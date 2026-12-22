@@ -21,6 +21,7 @@ final class EnvelopeResourceTest extends TestCase
         $this->assertSame($resource, $client->envelopes());
         $body = [
             'name' => 'Agreement', 'message' => null, 'max_total_credits' => 1.5,
+            'allow_handoff' => true,
             'signers' => [2 => ['id' => 's', 'embedded' => true, 'notification_methods' => [4 => 'Email']]],
             'documents' => [3 => ['id' => 'd', 'signer_ids' => [6 => 's'], 'method' => 'collect',
                 'copy_receiver_ids' => [2 => 'cc'], 'expires_at' => null,
@@ -32,6 +33,7 @@ final class EnvelopeResourceTest extends TestCase
         $call = $http->lastCall();
         $this->assertSame(['Idempotency-Key' => 'request-1'], $call['headers']);
         $this->assertSame('accounts/acc/envelopes', $call['uri']);
+        $this->assertTrue($call['body']['allow_handoff']);
         $this->assertTrue($call['body']['signers'][0]['embedded']);
         $this->assertSame(['Email'], $call['body']['signers'][0]['notification_methods']);
         $document = $call['body']['documents'][0];

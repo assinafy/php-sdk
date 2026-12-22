@@ -12,6 +12,9 @@ use Assinafy\SDK\Exceptions\ValidationException;
  *
  * Covers:
  *   - GET  /signers/self
+ *   - GET  /signers/workflow
+ *   - POST /signers/approve
+ *   - POST /signers/handoff
  *   - PUT  /signers/accept-terms
  *   - PUT  /signers/stop-reminders
  *   - PUT  /signers/language
@@ -188,6 +191,87 @@ class SignerSessionResource extends AbstractResource
         );
 
         return $this->data($response);
+    }
+
+    /**
+     * Read the participant's role and eligible documents after verification.
+     * GET /signers/workflow with query ['signer-access-code' => '<signer-access-code>'] only.
+     * Response: ['role' => 'signer', 'handoff' => ['documents' => [
+     * ['id' => 'document-id', 'name' => 'Terms.pdf']], 'channels' => ['Email'], 'credits' => 0]].
+     * An approver receives ['role' => 'approver', 'handoff' => null].
+     *
+     * @param string $accessCode Open participant code
+     * @return array<string, mixed> A null handoff means transfer is unavailable
+     * @throws \Assinafy\SDK\Exceptions\ApiException 401 for a revoked code, 410 for closed access
+     */
+    public function workflow(#[\SensitiveParameter] string $accessCode): array
+    {
+        return $this->data($this->httpClient->get('signers/workflow', $this->accessCodeQuery($accessCode)));
+    }
+
+    /**
+     * Record a verified approver's decision without signing. Use decline() to reject.
+     * POST /signers/approve with query ['signer-access-code' => '<signer-access-code>'].
+     * Request: no body by default, or ['scrolled_to_end' => true]. Response: [].
+     * The first signing step starts after the last required approval.
+     *
+     * @param string $accessCode Open approver code for a pending review
+     * @param bool $scrolledToEnd True only after the approver reached the document's end
+     * @return array<array-key, mixed> Empty on success
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 if scrolling is required, 409 if no longer pending
+     */
+    public function approve(#[\SensitiveParameter] string $accessCode, bool $scrolledToEnd = false): array
+    {
+        return $this->data($this->httpClient->post(
+            'signers/approve',
+            $scrolledToEnd ? ['scrolled_to_end' => true] : null,
+            [],
+            $this->accessCodeQuery($accessCode)
+        ));
+    }
+
+    /**
+     * Transfer a verified signer's pending documents once when workflow() allows it.
+     * POST /signers/handoff with query ['signer-access-code' => '<signer-access-code>'].
+     * Request: ['document_ids' => ['document-id'], 'reason' => 'New director',
+     * 'full_name' => 'New Recipient', 'email' => 'new@example.com']. For Whatsapp use
+     * 'whatsapp_phone_number' => '+5548999990000'. Response: []. Old pending links expire.
+     *
+     * @param string $accessCode Open signer code for the active step
+     * @param array<int, string> $documentIds All handoff document IDs from workflow(), in order
+     * @param string $fullName New recipient's full name
+     * @param string $reason Plain text, 1 to 255 characters
+     * @param string|null $email New email for the Email channel
+     * @param string|null $whatsappPhoneNumber New phone for the Whatsapp channel
+     * @return array<array-key, mixed> Empty on success
+     * @throws ValidationException for invalid input or missing contact details
+     * @throws \Assinafy\SDK\Exceptions\ApiException 403 if unavailable, 409 if the document list changed
+     */
+    public function handoff(
+        #[\SensitiveParameter] string $accessCode,
+        array $documentIds,
+        #[\SensitiveParameter] string $fullName,
+        #[\SensitiveParameter] string $reason,
+        #[\SensitiveParameter] ?string $email = null,
+        #[\SensitiveParameter] ?string $whatsappPhoneNumber = null
+    ): array {
+        $payload = $this->transferPayload($documentIds, $reason);
+        if (trim($fullName) === '' || ($email === null && $whatsappPhoneNumber === null)) {
+            throw new ValidationException('Handoff requires a full name and recipient contact details');
+        }
+        $payload['full_name'] = $fullName;
+        if ($email !== null) {
+            $this->assertEmail($email, 'Invalid email address');
+            $payload['email'] = $email;
+        }
+        if ($whatsappPhoneNumber !== null) {
+            if (trim($whatsappPhoneNumber) === '') {
+                throw new ValidationException('WhatsApp phone number cannot be empty');
+            }
+            $payload['whatsapp_phone_number'] = $whatsappPhoneNumber;
+        }
+
+        return $this->data($this->httpClient->post('signers/handoff', $payload, [], $this->accessCodeQuery($accessCode)));
     }
 
     /**

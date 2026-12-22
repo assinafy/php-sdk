@@ -113,6 +113,12 @@ class AssignmentResource extends AbstractResource
      * ]
      * ```
      *
+     * On paid plans, add these options to both the estimate and the request for prior approval
+     * and optional transfer. The review step comes first and only reviewers are invited initially.
+     * ```php
+     * ['approvers' => [['id' => 'reviewer-id', 'verification_method' => 'Email']], 'allow_handoff' => true]
+     * ```
+     *
      * A collect request uses the same options and adds page fields:
      * ```php
      * [
@@ -230,7 +236,8 @@ class AssignmentResource extends AbstractResource
      * ]
      * ```
      *
-     * `signing_urls` has one entry per signer whose step has started. With Email notification,
+     * `signing_urls` lists participants whose step has started, including approvers.
+     * Approvers are excluded from the signature count. With Email notification,
      * `url` opens a page where the signer asks for the invitation again by email; it does **not**
      * contain the signer access code, which the notification delivers separately. `url` is null
      * for a signer notified only by WhatsApp and for an embedded signer (`embedded: true`), who
@@ -250,6 +257,10 @@ class AssignmentResource extends AbstractResource
      *     also accepted by schedule(), see SignerSessionResource::sign()), `reminder` (`daily` or `weekly`
      *     automatic e-mail reminders, up to 5 per signer; 403 `PlanRestricted` on the free plan),
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
+     *     Paid plans can add distinct `approvers` (contact id, Email by default or Whatsapp)
+     *     before the first signing step. All must approve and none may also sign. At least one
+     *     signer is required. `allow_handoff` permits a verified Email or Whatsapp signer to
+     *     transfer once. It defaults to false. See SignerSessionResource::workflow().
      *     A `collect` assignment may pass `[]` as `$signers`: the owners of the placed fields sign.
      * @return array<string, mixed> the created assignment
      * @throws ValidationException on an unknown method, an empty signer list for `virtual`, a `collect`
@@ -452,7 +463,8 @@ class AssignmentResource extends AbstractResource
      * @param array<int, string|array<string, mixed>> $signers signer IDs or objects; entries
      *     may omit `id` and carry only `verification_method` / `notification_methods`
      * @param array<string, mixed> $options
-     *     Optional key: `entries` (required for collect). Other create() options do not change the estimate.
+     *     Pass the same `approvers` and `allow_handoff` as create() on paid plans, including signer
+     *     IDs for requests with approvers. Their invitations affect the price. Collect requires `entries`.
      * @return array<string, mixed>
      * @throws ValidationException when a DigitalCertificate signer is used with a non-virtual method
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 when a DigitalCertificate signer shares its
@@ -948,6 +960,72 @@ class AssignmentResource extends AbstractResource
         ));
     }
 
+    /**
+     * Preview a pending signer's replacement as the original sender on a paid plan.
+     * GET /documents/{documentId}/signers/{signerId}/replacement with workspace credentials.
+     * Request: previewReplacement('document-id', 'signer-id') with no query or body.
+     * Response: ['documents' => [['id' => 'document-id', 'name' => 'Terms.pdf']],
+     * 'channels' => ['Email'], 'credits' => 0]. Keep the order for replaceSigner().
+     *
+     * @param string $documentId Pending document, possibly an envelope member
+     * @param string $signerId Current non-embedded Email or Whatsapp signer
+     * @return array<string, mixed> Pending documents, invitation channels and current price
+     * @throws \Assinafy\SDK\Exceptions\ApiException 403 if ineligible, 404 if no pending participant
+     */
+    public function previewReplacement(string $documentId, string $signerId): array
+    {
+        return $this->data($this->httpClient->get($this->replacementPath($documentId, $signerId)));
+    }
+
+    /**
+     * Replace a pending signer as the original sender on a paid plan, using workspace credentials.
+     * POST /documents/{documentId}/signers/{signerId}/replacement
+     * Request: ['document_ids' => ['document-id'], 'reason' => 'New director',
+     * 'signer_id' => 'new-signer-id', 'max_total_credits' => 0]. Response: [].
+     * Existing signatures and field placements remain. Pending links for the old signer expire.
+     *
+     * @param string $documentId Document used for previewReplacement()
+     * @param string $signerId Current signer from the preview request
+     * @param string $replacementSignerId Different workspace contact reachable on the required channels
+     * @param array<int, string> $documentIds All pending IDs from the preview, in order
+     * @param string $reason Plain text, 1 to 255 characters
+     * @param int|float|null $maxTotalCredits Optional invitation cost ceiling, including zero
+     * @return array<array-key, mixed> Empty on success
+     * @throws ValidationException for missing IDs, an invalid reason or an invalid credit ceiling
+     * @throws \Assinafy\SDK\Exceptions\ApiException 409 if the scope, recipient or price changed
+     */
+    public function replaceSigner(
+        string $documentId,
+        string $signerId,
+        string $replacementSignerId,
+        array $documentIds,
+        #[\SensitiveParameter] string $reason,
+        int|float|null $maxTotalCredits = null
+    ): array {
+        $path = $this->replacementPath($documentId, $signerId);
+        if (trim($replacementSignerId) === '') {
+            throw new ValidationException('Replacement signer ID cannot be empty');
+        }
+        $payload = $this->transferPayload($documentIds, $reason);
+        $payload['signer_id'] = $replacementSignerId;
+        if ($maxTotalCredits !== null) {
+            if (!is_finite($maxTotalCredits) || $maxTotalCredits < 0) {
+                throw new ValidationException('Maximum total credits must be finite and non-negative');
+            }
+            $payload['max_total_credits'] = $maxTotalCredits;
+        }
+
+        return $this->data($this->httpClient->post($path, $payload));
+    }
+
+    private function replacementPath(string $documentId, string $signerId): string
+    {
+        $this->requireWorkspaceCredentials();
+
+        return 'documents/' . $this->pathSegment($documentId, 'document ID')
+            . '/signers/' . $this->pathSegment($signerId, 'signer ID') . '/replacement';
+    }
+
     private function identityVerificationPath(string $documentId, string $assignmentId, string $signerId): string
     {
         return $this->assignmentSignerPath($documentId, $assignmentId, $signerId) . '/identity-verification';
@@ -1145,6 +1223,9 @@ class AssignmentResource extends AbstractResource
      */
     private function normalizeListOptions(#[\SensitiveParameter] array $options): array
     {
+        if (is_array($options['approvers'] ?? null)) {
+            $options['approvers'] = array_values($options['approvers']);
+        }
         foreach (['copy_receiver_ids', 'copy_receivers'] as $key) {
             if (array_key_exists($key, $options)) {
                 $options[$key] = $this->stringList(
