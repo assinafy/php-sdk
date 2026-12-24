@@ -181,7 +181,7 @@ final class TagResourceTest extends TestCase
     public function testDeleteWithoutForce(): void
     {
         $this->http->queueJson(200, ['deleted' => true]);
-        $this->tags->delete('t1');
+        $this->assertSame(['deleted' => true], $this->tags->delete('t1'));
 
         $call = $this->http->lastCall();
         $this->assertSame('DELETE', $call['method']);

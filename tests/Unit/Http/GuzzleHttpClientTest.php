@@ -809,6 +809,22 @@ final class GuzzleHttpClientTest extends TestCase
         }
     }
 
+    public function testInjectedGuzzleClientKeepsTheApiVersionForAnyTrailingSlash(): void
+    {
+        foreach (['', '/', '//'] as $slash) {
+            $guzzle = new Client([
+                'base_uri' => 'https://api.example.com/v1' . $slash,
+                'handler' => new MockHandler([new GuzzleResponse(200, [], '{"status":200,"data":[]}')]),
+                'on_stats' => static function (\GuzzleHttp\TransferStats $stats) use (&$path): void {
+                    $path = $stats->getEffectiveUri()->getPath();
+                },
+            ]);
+            $config = new Configuration('key', 'acc', 'https://api.example.com/v1');
+            (new GuzzleHttpClient($config, null, $guzzle))->get('documents/statuses');
+            $this->assertSame('/v1/documents/statuses', $path);
+        }
+    }
+
     public function testInjectedGuzzleClientAcceptsEquivalentBaseUriCasing(): void
     {
         $guzzle = new Client([

@@ -207,6 +207,8 @@ OAuth applications cannot administer origins. Missing plan support produces `403
 | `updateEmbedOrigin(string $originId, string $origin): array` | `PUT /accounts/{accountId}/embed-origins/{originId}` | `['origin' => 'https://new.example.com']` | Updated origin object, same ID |
 | `deleteEmbedOrigin(string $originId): array` | `DELETE /accounts/{accountId}/embed-origins/{originId}` | None | `[]` |
 
+A workspace can register up to 10 origins; adding another returns `400`.
+
 Call these on `$client->accounts()`. The complete object returned by creation or update, and
 contained in each list entry, is:
 
@@ -331,8 +333,9 @@ Both methods return the complete policy:
         'DocumentCompleted' => true, 'SignerDeclined' => true, 'DocumentCancelled' => true,
         'DocumentAboutToExpire' => true, 'DocumentExpired' => true, 'DocumentExpirationReset' => true,
         'DocumentProcessingFailed' => true, 'TemplateProcessingFailed' => true,
-        'SignerWhatsappFailed' => true, 'ContractRenewalNotice' => true, 'ContractExpiring' => true,
-        'ContractExpired' => true, 'ContractRenewed' => true, 'SignerViewed' => false,
+        'SignerWhatsappFailed' => true, 'SignerEmailFailed' => true,
+        'ContractRenewalNotice' => true, 'ContractExpiring' => true, 'ContractExpired' => true,
+        'ContractRenewed' => true, 'SignerViewed' => false,
         'SignerSigned' => true, 'SignerIdentityReviewRequired' => true,
     ],
 ]

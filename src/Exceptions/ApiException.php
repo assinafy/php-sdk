@@ -98,8 +98,8 @@ class ApiException extends AssinafyException
             return (int) $value;
         }
 
-        // HTTP-date (RFC 9110 §5.6.7) always starts with a day name and is always GMT.
-        if (preg_match('/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i', $value) !== 1) {
+        // HTTP-date (RFC 9110 §5.6.7) always starts with a day name, has a time and is always GMT.
+        if (preg_match('/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun).* \d{2}:\d{2}:\d{2}\b/i', $value) !== 1) {
             return null;
         }
         try {

@@ -21,6 +21,7 @@ final class ScheduledSendResourceTest extends TestCase
             'id' => 'signer', 'sign_as' => 'Witness', 'notification_methods' => [4 => 'Email'],
         ]], 1800000000, options: [
             'expires_at' => 1800010000, 'send_at' => 1, 'copy_receivers' => [4 => 'copy'], 'require_scroll_to_end' => true,
+            'require_signature_image' => true,
             'approvers' => [5 => ['id' => 'reviewer']], 'allow_handoff' => false,
         ]);
         self::assertSame(['id' => 'send', 'status' => 'pending'], $result);
@@ -30,6 +31,7 @@ final class ScheduledSendResourceTest extends TestCase
             'method' => 'virtual',
             'signers' => [['id' => 'signer', 'notification_methods' => ['Email'], 'sign_as' => 'Witness']],
             'send_at' => 1800000000, 'copy_receivers' => ['copy'], 'require_scroll_to_end' => true,
+            'require_signature_image' => true,
             'approvers' => [['id' => 'reviewer']], 'allow_handoff' => false, 'expires_at' => 1800010000,
         ], $http->lastCall()['body']);
     }
@@ -63,7 +65,10 @@ final class ScheduledSendResourceTest extends TestCase
             fn () => $client->assignments()->schedule('doc', ['signer'], 1800000000, 'collect'),
             fn () => $client->assignments()->schedule('doc', [['id' => 'signer', 'sign_as' => 'witness']], 1800000000),
             fn () => $client->envelopes()->schedule(['name' => 'Agreement'], 1800000000),
-            fn () => $client->envelopes()->schedule([], '2027-02-30'),
+            fn () => $client->envelopes()->schedule([
+                'name' => 'Agreement', 'signers' => [['id' => 's']],
+                'documents' => [['id' => 'd', 'signer_ids' => ['s']]],
+            ], '2027-02-30'),
         ];
         foreach ($operations as $operation) {
             try {

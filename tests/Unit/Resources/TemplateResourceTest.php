@@ -125,7 +125,7 @@ final class TemplateResourceTest extends TestCase
         $templates = $this->resource($http);
 
         $http->queueJson(200, []);
-        $templates->delete('t1');
+        $this->assertSame([], $templates->delete('t1'));
 
         $call = $http->lastCall();
         $this->assertSame('DELETE', $call['method']);

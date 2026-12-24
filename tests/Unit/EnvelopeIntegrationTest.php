@@ -57,7 +57,7 @@ final class EnvelopeIntegrationTest extends TestCase
             throw $error;
         };
         try {
-            (new \ReflectionMethod($this->live, 'withEnvelopeFeature'))->invoke($this->live, $operation);
+            (new \ReflectionMethod($this->live, 'withPlanFeature'))->invoke($this->live, $operation);
             $this->fail('Expected the request failure to propagate');
         } catch (SkippedTest) {
             $this->assertTrue($shouldSkip, 'Permission failures must not be skipped');
@@ -69,7 +69,7 @@ final class EnvelopeIntegrationTest extends TestCase
 
     public function testFeatureCallPreservesSuccess(): void
     {
-        $result = (new \ReflectionMethod($this->live, 'withEnvelopeFeature'))->invoke(
+        $result = (new \ReflectionMethod($this->live, 'withPlanFeature'))->invoke(
             $this->live,
             static fn (): array => ['id' => 'envelope']
         );

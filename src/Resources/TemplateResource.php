@@ -155,8 +155,8 @@ class TemplateResource extends AbstractResource
      * ]
      * ```
      *
-     * @param array<string, scalar> $filters optional documented `search`; the live API also
-     *     accepts the runtime-undocumented `status` and `sort` filters
+     * @param array<string, scalar> $filters optional `search`, `status` (comma-separated),
+     *     `tags` and `sort`
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      *     full envelope with pagination lifted from response headers

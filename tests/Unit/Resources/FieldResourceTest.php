@@ -87,7 +87,7 @@ final class FieldResourceTest extends TestCase
         $this->assertSame('accounts/acc/fields/f1', $put['uri']);
 
         $this->http->queueJson(200, []);
-        $this->fields->delete('f1');
+        $this->assertSame([], $this->fields->delete('f1'));
         $this->assertSame('DELETE', $this->http->lastCall()['method']);
     }
 

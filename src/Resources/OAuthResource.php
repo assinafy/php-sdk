@@ -288,7 +288,7 @@ class OAuthResource extends AbstractResource
         }
 
         $transaction['authorization_url'] = $endpoint
-            . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            . (str_contains($endpoint, '?') ? '&' : '?') . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 
         return $transaction;
     }

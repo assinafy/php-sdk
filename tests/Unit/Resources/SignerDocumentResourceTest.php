@@ -307,4 +307,22 @@ final class SignerDocumentResourceTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->docs->declineMultiple('CODE', [], 'Bad terms');
     }
+
+    public function testSearchFiltersCannotReplaceTheTermEnvelopeOrAccessCode(): void
+    {
+        $filters = [
+            'status' => 'certificated', 'page' => 2, 'per-page' => 50,
+            'search' => 'other', 'envelope_id' => 'other', 'signer-access-code' => 'other',
+        ];
+        $expected = [
+            'page' => 2, 'per-page' => 50, 'status' => 'certificated', 'search' => 'term', 'envelope_id' => 'env',
+        ];
+
+        $this->http->queueJson(200, [['id' => 'd1']])->queueJson(200, [['id' => 'd1']]);
+        $this->assertSame([['id' => 'd1']], $this->docs->search('s1', 'CODE', 'term', 'env', $filters));
+        $this->assertSame($expected + ['signer-access-code' => 'CODE'], $this->http->lastCall()['query']);
+
+        $this->docs->searchAsWorkspace('s1', 'term', 'env', $filters);
+        $this->assertSame($expected, $this->http->lastCall()['query']);
+    }
 }

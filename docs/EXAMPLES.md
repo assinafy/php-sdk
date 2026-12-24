@@ -672,6 +672,7 @@ $preferences = $client->users()->notificationPreferences();
 //     'DocumentProcessingFailed' => true,
 //     'TemplateProcessingFailed' => true,
 //     'SignerWhatsappFailed' => true,
+//     'SignerEmailFailed' => true,
 //     'ContractRenewalNotice' => true,
 //     'ContractExpiring' => true,
 //     'ContractExpired' => true,
@@ -685,7 +686,7 @@ $updatedPreferences = $client->users()->updateNotificationPreferences([
     'SignerWhatsappFailed' => true,
     'PlanLimitNear' => true,
 ]);
-// The response is the same complete 15-key boolean map.
+// The response is the same complete 16-key boolean map.
 ```
 
 ## Public document send-token

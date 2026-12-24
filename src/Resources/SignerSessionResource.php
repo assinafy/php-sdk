@@ -715,6 +715,10 @@ class SignerSessionResource extends AbstractResource
      * Pass scrolledToEnd only after the signer reaches the end. This adds scrolled_to_end=true to the
      * query. Omitting it on a document requiring it returns 400 ScrollToEndRequired.
      *
+     * A collect assignment, or one sent with require_signature_image, needs the signer's image from
+     * uploadSignature() first; otherwise the API answers 400 SignatureMissing or InitialsMissing.
+     * getErrorCode() names the step a refused signer still has to complete.
+     *
      * @param bool $scrolledToEnd Whether the signing page observed the signer reach the end
      * @param array<int, array{itemId: string, fieldId: string, pageId: string, value?: string|int|float|bool|null}> $fields
      *     empty for a virtual assignment, which carries no collect fields

@@ -71,7 +71,9 @@ final class TeamResourceTest extends TestCase
 
     public function testUploadSendsTeamOnlyWhenGiven(): void
     {
-        $pdf = tempnam(sys_get_temp_dir(), 'team') . '.pdf';
+        $temporary = (string) tempnam(sys_get_temp_dir(), 'team');
+        $pdf = $temporary . '.pdf';
+        rename($temporary, $pdf);
         file_put_contents($pdf, "%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n");
         try {
             $this->http->queueJson(200, ['id' => 'doc'])->queueJson(200, ['id' => 'doc']);

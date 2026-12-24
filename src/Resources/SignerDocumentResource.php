@@ -435,6 +435,8 @@ class SignerDocumentResource extends AbstractResource
      * @param string $accessCode signer access code
      * @param string $term       substring to match against the document name
      * @param string|null $envelopeId restrict matches to this envelope
+     * @param array<string, scalar> $filters optional `status`, `method`, `sort`, `page` and `per-page`
+     *     (20 by default, at most 50). Request the next page while a full page comes back.
      * @return array<int, array<string, mixed>>
      * @throws ValidationException when the signer ID or access code is blank
      * @throws \Assinafy\SDK\Exceptions\ApiException 401 on invalid credentials
@@ -443,9 +445,10 @@ class SignerDocumentResource extends AbstractResource
         string $signerId,
         #[\SensitiveParameter] string $accessCode,
         string $term,
-        ?string $envelopeId = null
+        ?string $envelopeId = null,
+        array $filters = []
     ): array {
-        return $this->searchDocuments($signerId, $this->accessCodeQuery($accessCode), $term, $envelopeId);
+        return $this->searchDocuments($signerId, $this->accessCodeQuery($accessCode), $term, $envelopeId, $filters);
     }
 
     /**
@@ -470,19 +473,24 @@ class SignerDocumentResource extends AbstractResource
      * @param string $signerId the workspace signer ID
      * @param string $term substring to match against the document name
      * @param string|null $envelopeId restrict matches to this envelope
+     * @param array<string, scalar> $filters as in {@see self::search()}, plus the workspace's `tags`
      * @return array<int, array<string, mixed>>
      * @throws ValidationException when the signer ID is blank, or the client was built with
      *     {@see \Assinafy\SDK\Configuration::forPublic()}
      * @throws \Assinafy\SDK\Exceptions\ApiException 401 on invalid credentials, 404 when the
      *     signer is not in the workspace
      */
-    public function searchAsWorkspace(string $signerId, string $term, ?string $envelopeId = null): array
-    {
+    public function searchAsWorkspace(
+        string $signerId,
+        string $term,
+        ?string $envelopeId = null,
+        array $filters = []
+    ): array {
         $this->requireWorkspaceCredentials(
             'Workspace credentials are required; this client was built for public signer access'
         );
 
-        return $this->searchDocuments($signerId, [], $term, $envelopeId);
+        return $this->searchDocuments($signerId, [], $term, $envelopeId, $filters);
     }
 
     /**
@@ -670,16 +678,22 @@ class SignerDocumentResource extends AbstractResource
 
     /**
      * @param array<string, string> $authQuery signer access code query, or empty for workspace credentials
+     * @param array<string, scalar> $filters
      * @return array<int, array<string, mixed>>
      */
     private function searchDocuments(
         string $signerId,
         #[\SensitiveParameter] array $authQuery,
         string $term,
-        ?string $envelopeId
+        ?string $envelopeId,
+        array $filters
     ): array {
         $signerId = $this->pathSegment($signerId, 'signer ID');
-        $query = ['search' => $term];
+        unset($filters['signer-access-code']);
+        if ($filters !== []) {
+            $filters = $this->filterPaginationQuery($filters, 'Signer document page and per-page filters must be integers');
+        }
+        $query = array_merge($filters, ['search' => $term]);
         if ($envelopeId !== null) {
             $query['envelope_id'] = $envelopeId;
         }

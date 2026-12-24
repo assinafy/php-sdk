@@ -79,10 +79,14 @@ final class DocumentResourceTest extends TestCase
         $this->http->queueJson(200, ['id' => 'doc']);
         $signers = [['role_id' => 'role', 'email' => 'signer@example.com', 'name' => 'Example Signer',
             'embedded' => true]];
-        $this->documents->createFromTemplate('template', $signers, ['max_total_credits' => 0.5], 'request-1');
+        $this->documents->createFromTemplate('template', $signers, [
+            'max_total_credits' => 0.5, 'require_signature_image' => true,
+        ], 'request-1');
         $call = $this->http->lastCall();
         $this->assertSame(['Idempotency-Key' => 'request-1'], $call['headers']);
-        $this->assertSame(['signers' => $signers, 'max_total_credits' => 0.5], $call['body']);
+        $this->assertSame([
+            'signers' => $signers, 'max_total_credits' => 0.5, 'require_signature_image' => true,
+        ], $call['body']);
     }
 
     public function testTemplateCreationRejectsInvalidEmailWithoutIdBeforeNetwork(): void
@@ -382,7 +386,7 @@ final class DocumentResourceTest extends TestCase
     public function testDelete(): void
     {
         $this->http->queueJson(200, []);
-        $this->documents->delete('doc1');
+        $this->assertSame(['status' => 200, 'message' => '', 'data' => []], $this->documents->delete('doc1'));
 
         $call = $this->http->lastCall();
         $this->assertSame('DELETE', $call['method']);
@@ -532,8 +536,13 @@ final class DocumentResourceTest extends TestCase
     {
         $this->http->queueJson(200, ['id' => 'doc1', 'status' => DocumentResource::STATUS_FAILED]);
 
-        $this->expectException(\RuntimeException::class);
-        $this->documents->waitUntilReady('doc1', 5, 1);
+        try {
+            $this->documents->waitUntilReady('doc1', 5, 1);
+            self::fail('A failed document must stop the wait');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString(DocumentResource::STATUS_FAILED, $e->getMessage());
+            $this->assertCount(1, $this->http->calls);
+        }
     }
 
     public function testWaitUntilReadyAcceptsAReadyResponseArrivingAtTheDeadline(): void
@@ -884,5 +893,31 @@ final class DocumentResourceTest extends TestCase
         }
 
         return $pdf;
+    }
+
+    public function testUnsignedDocumentsAreNotFullySigned(): void
+    {
+        $assignment = ['signers' => [['id' => 's1', 'completed' => true], ['id' => 's2', 'completed' => false]]];
+        $this->http->queueJson(200, ['id' => 'doc1', 'status' => 'metadata_ready', 'assignment' => null]);
+        $this->assertFalse($this->documents->isFullySigned('doc1'));
+
+        $document = ['id' => 'doc1', 'status' => 'pending_signature', 'assignment' => $assignment];
+        $this->http->queueJson(200, $document)->queueJson(200, $document);
+        $this->assertFalse($this->documents->isFullySigned('doc1'));
+        $this->assertSame(
+            ['signed' => 1, 'total' => 2, 'pending' => 1, 'percentage' => 50.0],
+            $this->documents->getSigningProgress('doc1')
+        );
+    }
+
+    public function testEstimateCostFromTemplateForwardsOptions(): void
+    {
+        $this->http->queueJson(200, ['total_credits' => 0]);
+        $signer = ['role_id' => 'role'];
+        $this->documents->estimateCostFromTemplate('template', [$signer], ['require_signature_image' => true]);
+        $this->assertSame(
+            ['require_signature_image' => true, 'signers' => [$signer]],
+            $this->http->lastCall()['body']
+        );
     }
 }

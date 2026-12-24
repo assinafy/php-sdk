@@ -21,6 +21,7 @@ class GuzzleHttpClient implements HttpClientInterface
     private LoggerInterface $logger;
     /** @var array<string, string> */
     private array $defaultHeaders;
+    private string $baseUri;
 
     /**
      * @param ClientInterface|null $client Pre-built Guzzle client. Leave null in production —
@@ -68,6 +69,7 @@ class GuzzleHttpClient implements HttpClientInterface
 
         $this->logger = $logger ?? new NullLogger();
         $this->defaultHeaders = $config->getHeaders();
+        $this->baseUri = self::normalizeBaseUri($config->getBaseUrl()) . '/';
         $this->client = $client ?? self::buildClient($config);
     }
 
@@ -301,6 +303,8 @@ class GuzzleHttpClient implements HttpClientInterface
         // Guzzle client may have redirect middleware enabled by default, and Guzzle
         // can forward custom authentication headers such as X-Api-Key cross-origin.
         $options['allow_redirects'] = false;
+        // An injected client's base URI may lack the trailing slash that keeps `/v1` in the resolved path.
+        $options['base_uri'] = $this->baseUri;
         $safePath = explode('?', explode('#', $uri, 2)[0], 2)[0];
         $safeRequest = LogRedactor::redactText("{$method} {$safePath}");
         $this->logger->debug("Assinafy API Request: {$safeRequest}", [

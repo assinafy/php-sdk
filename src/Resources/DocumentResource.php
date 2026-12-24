@@ -1194,7 +1194,8 @@ class DocumentResource extends AbstractResource
      * @param array<int, array<string, mixed>> $signers each entry: `{ role_id, id? (or email/name),
      *     verification_method?, notification_methods?, embedded?, sign_as?, step? }`
      * @param array<string, mixed>             $options optional `name`, `message`, `editor_fields`,
-     *     `expires_at`, `tags`, `team_id` (inherits the template team), and `max_total_credits`
+     *     `expires_at`, `tags`, `team_id` (inherits the template team), `require_signature_image`
+     *     (boolean or null; signers must store a signature image first) and `max_total_credits`
      * @param string|null $idempotencyKey Idempotency-Key header, unique per intended template document;
      *     reuse after ambiguous failure. A deleted result returns 404; an in-flight key returns 409.
      *     Signers may use email/name instead of id; existing id takes precedence. Embedded is forwarded.
@@ -1277,12 +1278,14 @@ class DocumentResource extends AbstractResource
      *
      * @param array<int, array<string, mixed>> $signers each entry: `{ role_id,
      *     verification_method?, notification_methods? }`
+     * @param array<string, mixed> $options optional `require_signature_image` (boolean or null)
      * @return array<string, mixed>
      * @throws ValidationException when `$signers` is empty or an entry is malformed
      */
     public function estimateCostFromTemplate(
         string $templateId,
-        #[\SensitiveParameter] array $signers
+        #[\SensitiveParameter] array $signers,
+        array $options = []
     ): array {
         if ($signers === []) {
             throw new ValidationException('At least one template signer is required');
@@ -1291,7 +1294,7 @@ class DocumentResource extends AbstractResource
         $templateId = $this->pathSegment($templateId, 'template ID');
         $response = $this->httpClient->post(
             $this->accountPath("templates/{$templateId}/documents/estimate-cost"),
-            ['signers' => $this->normalizeTemplateSigners($signers, false)]
+            array_merge($options, ['signers' => $this->normalizeTemplateSigners($signers, false)])
         );
 
         return $this->data($response);

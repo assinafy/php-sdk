@@ -3,6 +3,24 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.6.0] - 2026-12-24
+
+### Added
+
+- Repeat `assignments()->create()` safely after a lost response by passing `idempotencyKey`.
+- Require a stored signature image with `require_signature_image` on assignments, envelopes, scheduled sends and template documents, and include it in `documents()->estimateCostFromTemplate()`.
+- Filter and page signer document searches with `filters` on `signerDocuments()->search()` and `searchAsWorkspace()`.
+- Pass Unix seconds to `assignments()->resetExpiration()`.
+- Configure the `SignerEmailFailed` email alert with `users()->updateNotificationPreferences()`.
+
+### Fixed
+
+- Keep the `/v1` path when an injected Guzzle client’s base URI has no trailing slash.
+- Keep existing query parameters in a custom OAuth `authorization_endpoint`.
+- Stop `signers()->findByEmail()` at the first page count, even if the workspace grows during the lookup.
+- Ignore `Retry-After` values that are not seconds or an HTTP date.
+- Verify webhook signatures on PHP builds without the ctype extension.
+
 ## [3.5.0] - 2026-12-22
 
 ### Added

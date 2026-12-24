@@ -201,13 +201,14 @@ final class AssignmentResourceTest extends TestCase
             $this->http->queueJson(200, ['id' => 'assignment']);
             $this->assignments->create('doc', ['signer'], 'virtual', [
                 'expires_at' => $expiration, 'copy_receiver_ids' => [4 => 'copy'], 'reminder' => 'weekly',
-                'require_scroll_to_end' => true,
+                'require_scroll_to_end' => true, 'require_signature_image' => true,
             ]);
             $body = $this->http->lastCall()['body'];
             $this->assertSame($expiration, $body['expires_at']);
             $this->assertSame(['copy'], $body['copy_receiver_ids']);
             $this->assertSame('weekly', $body['reminder']);
             self::assertTrue($body['require_scroll_to_end']);
+            self::assertTrue($body['require_signature_image']);
         }
 
         foreach ([1.5, ['2026-12-31'], 'next week'] as $invalid) {
@@ -685,5 +686,37 @@ final class AssignmentResourceTest extends TestCase
         $result = $this->assignments->list();
 
         $this->assertSame(47, $result['pagination']['total_count']);
+    }
+
+    public function testCreateSendsTheIdempotencyKeyOnlyWhenGiven(): void
+    {
+        $this->http->queueJson(200, ['id' => 'a1'])->queueJson(200, ['id' => 'a1']);
+
+        $this->assignments->create('doc', ['signer'], idempotencyKey: 'request-1');
+        $this->assertSame(['Idempotency-Key' => 'request-1'], $this->http->lastCall()['headers']);
+
+        $this->assignments->create('doc', ['signer']);
+        $this->assertSame([], $this->http->lastCall()['headers']);
+    }
+
+    public function testResetExpirationForwardsUnixTime(): void
+    {
+        foreach ([1800000000, 0, null, '2099-12-31'] as $expiration) {
+            $this->http->queueJson(200, ['id' => 'a1']);
+            $this->assignments->resetExpiration('doc', 'a1', $expiration);
+            $this->assertSame(['expires_at' => $expiration], $this->http->lastCall()['body']);
+        }
+    }
+
+    public function testCreateKeepsExplicitEmptyAndFalseValues(): void
+    {
+        $this->http->queueJson(200, ['id' => 'a1']);
+        $this->assignments->create('doc', [['id' => 's1', 'notification_methods' => []]], options: [
+            'require_signature_image' => false,
+        ]);
+
+        $body = $this->http->lastCall()['body'];
+        $this->assertSame([], $body['signers'][0]['notification_methods']);
+        $this->assertFalse($body['require_signature_image']);
     }
 }

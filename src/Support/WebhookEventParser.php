@@ -86,7 +86,7 @@ class WebhookEventParser
         $id = self::header($headers, 'webhook-id');
         $timestamp = self::header($headers, 'webhook-timestamp');
         $signatures = self::header($headers, 'webhook-signature');
-        if ($id === null || $signatures === null || $timestamp === null || !ctype_digit($timestamp)) {
+        if ($id === null || $signatures === null || $timestamp === null || preg_match('/^\d+$/D', $timestamp) !== 1) {
             return false;
         }
         if (abs(($now ?? time()) - (int) $timestamp) > $toleranceSeconds) {

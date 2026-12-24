@@ -122,13 +122,14 @@ final class WebhookResourceTest extends TestCase
         $http->queueJson(200, [
             'url' => 'https://x',
             'email' => 'a@example.com',
-            'events' => WebhookResource::DEFAULT_EVENTS,
+            'events' => ['document_expired'],
             'is_active' => false,
         ]);
         $http->queueJson(200, []);
 
         $webhooks->activate();
 
+        $this->assertSame(['document_expired'], $http->lastCall()['body']['events']);
         $this->assertTrue($http->lastCall()['body']['is_active']);
     }
 

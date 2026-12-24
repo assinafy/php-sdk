@@ -137,6 +137,8 @@ the capture URL with its `#t=` fragment.
 To require scrolling, set `['require_scroll_to_end' => true]` in the assignment options. Check
 `currentDocument($accessCode, expand: 'require_scroll_to_end')` and pass `scrolledToEnd: true` to
 `sign()` only after the signer reaches the end. For `signMultiple()`, this applies to every document.
+Set `require_signature_image` to `true` to require a
+[signature image](docs/SIGNER_DELIVERY.md#signature-image) before signing.
 One contact can [sign in two capacities](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
 with one signature.
 

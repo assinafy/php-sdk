@@ -171,7 +171,7 @@ final class AccountResourceTest extends TestCase
     {
         $this->http->queueJson(200, []);
 
-        $this->accounts->delete();
+        $this->assertSame(['status' => 200, 'message' => '', 'data' => []], $this->accounts->delete());
 
         $call = $this->http->lastCall();
         $this->assertSame('DELETE', $call['method']);

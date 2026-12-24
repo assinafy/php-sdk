@@ -130,7 +130,7 @@ class AccountResource extends AbstractResource
      * ['DocumentCompleted' => true, 'SignerDeclined' => true, 'DocumentCancelled' => true,
      * 'DocumentAboutToExpire' => true, 'DocumentExpired' => true, 'DocumentExpirationReset' => true,
      * 'DocumentProcessingFailed' => true, 'TemplateProcessingFailed' => true, 'SignerWhatsappFailed' => true,
-     * 'ContractRenewalNotice' => true, 'ContractExpiring' => true, 'ContractExpired' => true,
+     * 'SignerEmailFailed' => true, 'ContractRenewalNotice' => true, 'ContractExpiring' => true, 'ContractExpired' => true,
      * 'ContractRenewed' => true, 'SignerViewed' => false, 'SignerSigned' => true,
      * 'SignerIdentityReviewRequired' => true]].
      * The complete event map is documented in docs/WORKSPACE.md.

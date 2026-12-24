@@ -4,6 +4,15 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.6.0
+
+Existing calls need no changes. If you validate the complete email preference map, allow
+`SignerEmailFailed`. If you override resource methods, add the new optional parameters to
+`assignments()->create()`, `documents()->estimateCostFromTemplate()` and both
+`signerDocuments()` searches, and accept `string|int|null` in `assignments()->resetExpiration()`.
+See [signature images](docs/SIGNER_DELIVERY.md#signature-image) before requiring one.
+The User-Agent is `Assinafy-PHP-SDK/v3.6.0`.
+
 ## Upgrading to 3.5.0
 
 Existing integrations need no changes. On paid plans, pass the same `approvers` and

@@ -64,6 +64,10 @@ signer receives one for all of their documents still to sign, counted from the i
 document added later inherits it. Omitted or `null` means none; the free plan answers
 `403 PlanRestricted`. The estimate validates it and prices nothing for it.
 
+`require_signature_image: true` has each signer store a
+[signature image](SIGNER_DELIVERY.md#signature-image) before signing any document of the envelope,
+including documents added later.
+
 `max_total_credits` caps the spend: a higher current cost returns `409 CreditCeilingExceeded`,
 without creating or charging anything. Estimates ignore the ceiling. One envelope consumes one
 plan document; notifications and biometric verification are charged once per signer, digital

@@ -137,6 +137,8 @@ Consulte `currentDocument($accessCode, expand: 'require_scroll_to_end')` e passe
 a `sign()` somente quando o signatário tiver rolado até o fim. Em `signMultiple()`, a declaração vale
 para todos os documentos. Veja [como assinar em duas qualidades](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
 com o mesmo contato e uma única assinatura.
+Use `require_signature_image` com valor `true` para exigir uma
+[imagem de assinatura](docs/SIGNER_DELIVERY.md#signature-image) antes de assinar.
 
 Em planos pagos, inclua `approvers` na estimativa e na criação da atribuição. Todos os aprovadores
 precisam aprovar antes do primeiro convite para assinatura. Após a verificação, consulte

@@ -254,7 +254,9 @@ class AssignmentResource extends AbstractResource
      *     Optional keys: `entries` (required for collect), `message`, `expires_at` (ISO 8601
      *     date-time or date, Unix seconds, or `null`/`0`/`''` for none), `copy_receiver_ids`
      *     (workspace signer IDs that receive the signed copy), require_scroll_to_end (boolean or null,
-     *     also accepted by schedule(), see SignerSessionResource::sign()), `reminder` (`daily` or `weekly`
+     *     also accepted by schedule(), see SignerSessionResource::sign()), `require_signature_image`
+     *     (boolean or null, also accepted by schedule(); each signer must store a signature image
+     *     before signing, except with a digital certificate), `reminder` (`daily` or `weekly`
      *     automatic e-mail reminders, up to 5 per signer; 403 `PlanRestricted` on the free plan),
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
      *     Paid plans can add distinct `approvers` (contact id, Email by default or Whatsapp)
@@ -262,6 +264,10 @@ class AssignmentResource extends AbstractResource
      *     signer is required. `allow_handoff` permits a verified Email or Whatsapp signer to
      *     transfer once. It defaults to false. See SignerSessionResource::workflow().
      *     A `collect` assignment may pass `[]` as `$signers`: the owners of the placed fields sign.
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each assignment you mean
+     *     to create. Repeating it after a lost response returns the assignment already created and charges nothing;
+     *     409 `IdempotencyKeyInUse` while the first request is still running. A key belongs to its document.
+     *     An OAuth token also needs `documents:read`, or its key is ignored.
      * @return array<string, mixed> the created assignment
      * @throws ValidationException on an unknown method, an empty signer list for `virtual`, a `collect`
      *     assignment without entries, a malformed `expires_at`, non-contiguous steps, a
@@ -272,13 +278,18 @@ class AssignmentResource extends AbstractResource
         string $documentId,
         #[\SensitiveParameter] array $signers,
         string $method = self::METHOD_VIRTUAL,
-        #[\SensitiveParameter] array $options = []
+        #[\SensitiveParameter] array $options = [],
+        ?string $idempotencyKey = null
     ): array {
         // A collect assignment may leave signers out: its signers are the owners of the placed fields.
         $payload = $this->creationPayload($signers, $method, $options, $method !== self::METHOD_COLLECT);
 
         $documentId = $this->pathSegment($documentId, 'document ID');
-        $response = $this->httpClient->post("documents/{$documentId}/assignments", $payload);
+        $response = $this->httpClient->post(
+            "documents/{$documentId}/assignments",
+            $payload,
+            $this->idempotencyHeaders($idempotencyKey)
+        );
 
         return $this->data($response);
     }
@@ -682,14 +693,14 @@ class AssignmentResource extends AbstractResource
      * ]
      * ```
      *
-     * @param string|null $expiresAt ISO 8601 date or date-time; a missing offset is UTC,
-     *     a date alone expires at 23:59 UTC, and null removes the expiration
+     * @param string|int|null $expiresAt ISO 8601 date or date-time, or Unix seconds; a missing offset is UTC,
+     *     a date alone expires at 23:59 UTC, and null or 0 removes the expiration
      * @return array<string, mixed>
      * @throws ValidationException when `$expiresAt` is not a valid ISO 8601 date or date-time
      */
-    public function resetExpiration(string $documentId, string $assignmentId, ?string $expiresAt): array
+    public function resetExpiration(string $documentId, string $assignmentId, string|int|null $expiresAt): array
     {
-        if ($expiresAt !== null) {
+        if (is_string($expiresAt)) {
             $this->assertDateTime($expiresAt);
         }
         $documentId = $this->pathSegment($documentId, 'document ID');

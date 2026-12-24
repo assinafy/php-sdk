@@ -170,6 +170,29 @@ The SDK adds `scrolled_to_end=true` to the signer query and leaves the body unch
 a required declaration returns `400 ScrollToEndRequired`. The certificate records the declaration.
 See the [signing requests and responses](API_REFERENCE.md#signer-session-signersessionresource).
 
+## Signature image
+
+Set `require_signature_image` to `true` to have each signer store a signature image before signing
+a virtual document. The image then appears on the certificate page. Pass it in the options of
+`assignments()->create()`, `assignments()->schedule()` and `documents()->createFromTemplate()`, or at
+the top level of an envelope request. It accepts a JSON boolean or null, changes no price and is set
+on creation only. An envelope applies it to every document, including those added later.
+
+```php
+$assignment = $client->assignments()->create('document-id', [['id' => 'signer-id']], options: [
+    'require_signature_image' => true,
+]);
+
+// On the signing page, after the signer verifies and confirms their data:
+$session = $public->signerSession();
+$session->uploadSignature($accessCode, 'signature', $pngBytes); // Response: []
+$session->sign('document-id', 'assignment-id', $accessCode, []);
+```
+
+Without an image, `sign()` and `signMultiple()` answer `400 SignatureMissing` and sign nothing. An
+image the signer stored for an earlier document counts. A `DigitalCertificate` signer needs none.
+`collect` assignments always require both the signature and the initials images.
+
 ## Stop automatic reminders
 
 `signerSession()->stopReminders(string $accessCode): array` sends

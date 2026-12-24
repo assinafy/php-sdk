@@ -162,13 +162,17 @@ final class OAuthResourceTest extends TestCase
             [OAuthResource::SCOPE_ACCOUNT_READ],
             [
                 'issuer' => 'https://auth.assinafy.com.br/',
-                'authorization_endpoint' => 'https://auth.assinafy.com.br/oauth/authorize',
+                'authorization_endpoint' => 'https://login.example.com/authorize?tenant=acme',
                 'state' => 'supplied-state',
                 'code_verifier' => $verifier,
                 'resource' => 'https://api.assinafy.com.br',
             ]
         );
 
+        $this->assertStringStartsWith(
+            'https://login.example.com/authorize?tenant=acme&response_type=code&',
+            $start['authorization_url']
+        );
         $this->assertSame('supplied-state', $start['state']);
         $this->assertSame($verifier, $start['code_verifier']);
         $this->assertSame('https://auth.assinafy.com.br/', $start['issuer']);

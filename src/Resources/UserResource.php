@@ -27,6 +27,7 @@ class UserResource extends AbstractResource
         'DocumentProcessingFailed',
         'TemplateProcessingFailed',
         'SignerWhatsappFailed',
+        'SignerEmailFailed',
         'ContractRenewalNotice',
         'ContractExpiring',
         'ContractExpired',
@@ -199,7 +200,7 @@ class UserResource extends AbstractResource
      * password reset, invitations, account deletion) is not configurable and never appears
      * here.
      *
-     * All 15 keys are always returned; everything defaults to `true`. The codes are
+     * All 16 keys are always returned; everything defaults to `true`. The codes are
      * available as {@see self::NOTIFICATION_PREFERENCE_CODES}.
      *
      * Not available to third-party OAuth applications (`403`), whatever their scopes: these
@@ -219,6 +220,7 @@ class UserResource extends AbstractResource
      *     'DocumentProcessingFailed' => true,
      *     'TemplateProcessingFailed' => true,
      *     'SignerWhatsappFailed' => true,
+     *     'SignerEmailFailed' => true,
      *     'ContractRenewalNotice' => true,
      *     'ContractExpiring' => true,
      *     'ContractExpired' => true,
@@ -236,7 +238,7 @@ class UserResource extends AbstractResource
      * @return array{DocumentCompleted?: bool, SignerDeclined?: bool,
      *     DocumentCancelled?: bool, DocumentAboutToExpire?: bool, DocumentExpired?: bool,
      *     DocumentExpirationReset?: bool, DocumentProcessingFailed?: bool,
-     *     TemplateProcessingFailed?: bool, SignerWhatsappFailed?: bool,
+     *     TemplateProcessingFailed?: bool, SignerWhatsappFailed?: bool, SignerEmailFailed?: bool,
      *     ContractRenewalNotice?: bool, ContractExpiring?: bool, ContractExpired?: bool,
      *     ContractRenewed?: bool, PlanLimitNear?: bool, PlanLimitReached?: bool}
      */
@@ -284,6 +286,7 @@ class UserResource extends AbstractResource
      *     'DocumentProcessingFailed' => true,
      *     'TemplateProcessingFailed' => true,
      *     'SignerWhatsappFailed' => false,
+     *     'SignerEmailFailed' => true,
      *     'ContractRenewalNotice' => true,
      *     'ContractExpiring' => true,
      *     'ContractExpired' => true,
@@ -303,7 +306,7 @@ class UserResource extends AbstractResource
      * @return array{DocumentCompleted?: bool, SignerDeclined?: bool,
      *     DocumentCancelled?: bool, DocumentAboutToExpire?: bool, DocumentExpired?: bool,
      *     DocumentExpirationReset?: bool, DocumentProcessingFailed?: bool,
-     *     TemplateProcessingFailed?: bool, SignerWhatsappFailed?: bool,
+     *     TemplateProcessingFailed?: bool, SignerWhatsappFailed?: bool, SignerEmailFailed?: bool,
      *     ContractRenewalNotice?: bool, ContractExpiring?: bool, ContractExpired?: bool,
      *     ContractRenewed?: bool, PlanLimitNear?: bool, PlanLimitReached?: bool}
      */

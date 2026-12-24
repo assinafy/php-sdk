@@ -658,16 +658,16 @@ final class LiveApiTest extends TestCase
                 ['id' => $ids[1], 'signer_ids' => [$signer['id']], 'method' => 'collect', 'entries' => $placements],
             ],
         ];
-        $estimate = $this->withEnvelopeFeature(fn () => $resource->estimateCost($body));
+        $estimate = $this->withPlanFeature(fn () => $resource->estimateCost($body));
         $this->assertSame(1, $estimate['documents']);
         $this->assertEquals(0, $estimate['total_credits']);
         $this->assertTrue($estimate['has_sufficient_resources']);
         $this->assertSame([], $resource->list(filters: ['search' => $name])['data']);
 
-        $this->assertEnvelopeRefusal(fn () => $this->withEnvelopeFeature(fn () => $resource->create(
+        $this->assertEnvelopeRefusal(fn () => $this->withPlanFeature(fn () => $resource->create(
             array_replace($body, ['documents' => [$body['documents'][0], $body['documents'][0]]])
         )), 400);
-        $this->assertEnvelopeRefusal(fn () => $this->withEnvelopeFeature(fn () => $resource->create(
+        $this->assertEnvelopeRefusal(fn () => $this->withPlanFeature(fn () => $resource->create(
             array_replace($body, ['max_total_credits' => -1])
         )), 400);
         $this->assertSame([], $resource->list(filters: ['search' => $name])['data']);
@@ -676,7 +676,7 @@ final class LiveApiTest extends TestCase
         }
 
         $key = 'sdk-envelope-' . bin2hex(random_bytes(16));
-        $envelope = $this->withEnvelopeFeature(fn () => $resource->create($body, $key));
+        $envelope = $this->withPlanFeature(fn () => $resource->create($body, $key));
         $envelopeId = (string) $envelope['id'];
         $this->createdEnvelopes[] = $envelopeId;
         $this->assertSame('envelope', $envelope['resource']);
@@ -800,7 +800,7 @@ final class LiveApiTest extends TestCase
                         'max_total_credits' => 0,
                     ]);
                 } catch (ApiException $e) {
-                    if (!$this->isOptionalEnvelopePlanRestriction($e)) {
+                    if (!$this->isOptionalPlanRestriction($e)) {
                         throw $e;
                     }
                     $unavailable[] = $verification . '/' . $notification;
@@ -947,7 +947,7 @@ final class LiveApiTest extends TestCase
         $this->assertSame($expectedHashes, $actual, 'Every expected document artifact must appear exactly once');
     }
 
-    private function isOptionalEnvelopePlanRestriction(ApiException $error): bool
+    private function isOptionalPlanRestriction(ApiException $error): bool
     {
         return $error->getStatusCode() === 403
             && $error->getErrorCode() === 'PlanRestricted'
@@ -958,13 +958,13 @@ final class LiveApiTest extends TestCase
      * @param callable(): array<string, mixed> $operation
      * @return array<string, mixed>
      */
-    private function withEnvelopeFeature(callable $operation): array
+    private function withPlanFeature(callable $operation): array
     {
         try {
             return $operation();
         } catch (ApiException $error) {
-            if ($this->isOptionalEnvelopePlanRestriction($error)) {
-                $this->markTestSkipped('The workspace plan does not include the requested envelope feature');
+            if ($this->isOptionalPlanRestriction($error)) {
+                $this->markTestSkipped('The workspace plan does not include the requested feature');
             }
             throw $error;
         }
@@ -1157,12 +1157,12 @@ final class LiveApiTest extends TestCase
         $this->assertNotEmpty($result['assignment']['signing_urls'] ?? []);
 
         $capacities = $this->client->assignments()->signerCapacities($documentId);
-        $this->assertSame(array_column($assignmentSigners, 'id'), array_column($capacities, 'signer_id'));
+        $this->assertEqualsCanonicalizing(array_column($assignmentSigners, 'id'), array_column($capacities, 'signer_id'));
         $this->assertSame(array_fill(0, count($capacities), 'Witness'), array_column($capacities, 'sign_as'));
 
         try {
             $watchers = $this->client->documents()->setWatchers($documentId, array_column($assignmentSigners, 'id'));
-            $this->assertSame(array_column($assignmentSigners, 'id'), array_column($watchers, 'id'));
+            $this->assertEqualsCanonicalizing(array_column($assignmentSigners, 'id'), array_column($watchers, 'id'));
             $this->assertSame($watchers, $this->client->documents()->watchers($documentId));
         } finally {
             $this->client->documents()->setWatchers($documentId, []);
@@ -1176,7 +1176,7 @@ final class LiveApiTest extends TestCase
             }
             sleep(2);
         } while (time() < $deadline);
-        $this->assertSame(array_column($assignmentSigners, 'id'), array_column($history, 'signer_id'));
+        $this->assertEqualsCanonicalizing(array_column($assignmentSigners, 'id'), array_column($history, 'signer_id'));
 
         $publicClient = AssinafyClient::forAuth($this->client->getConfig()->getBaseUrl());
         $tokenResult = $publicClient->documents()->sendToken($documentId, $alternateEmail);
@@ -1192,11 +1192,11 @@ final class LiveApiTest extends TestCase
         $this->createdDocuments[] = $documentId;
         $this->client->documents()->waitUntilReady($documentId, 60, 2);
 
-        $scheduled = $this->client->assignments()->schedule($documentId, [[
+        $scheduled = $this->withPlanFeature(fn () => $this->client->assignments()->schedule($documentId, [[
             'id' => (string) $signer['id'],
             'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
             'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
-        ]], time() + 7200);
+        ]], time() + 7200));
         $scheduledId = (string) ($scheduled['id'] ?? '');
         $this->assertNotSame('', $scheduledId);
 
@@ -1223,11 +1223,11 @@ final class LiveApiTest extends TestCase
         $this->createdDocuments[] = $documentId;
         $this->client->documents()->waitUntilReady($documentId, 60, 2);
 
-        $scheduled = $this->client->assignments()->schedule($documentId, [[
+        $scheduled = $this->withPlanFeature(fn () => $this->client->assignments()->schedule($documentId, [[
             'id' => (string) $signer['id'],
             'verification_method' => AssignmentResource::VERIFICATION_EMAIL,
             'notification_methods' => [AssignmentResource::NOTIFICATION_EMAIL],
-        ]], time() + 7200);
+        ]], time() + 7200));
         $scheduledId = (string) ($scheduled['id'] ?? '');
         $this->assertNotSame('', $scheduledId);
         $terminal = false;

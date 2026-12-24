@@ -96,7 +96,7 @@ final class UserResourceTest extends TestCase
         $this->assertSame($all, $this->users->notificationPreferences());
         $this->assertSame('users/self/notification-preferences', $this->http->lastCall()['uri']);
 
-        $changes = ['SignerDeclined' => false, 'PlanLimitNear' => false, 'PlanLimitReached' => true];
+        $changes = ['SignerDeclined' => false, 'SignerEmailFailed' => false, 'PlanLimitNear' => false, 'PlanLimitReached' => true];
         $this->http->queueJson(200, [...$all, ...$changes]);
         $updated = $this->users->updateNotificationPreferences($changes);
         $call = $this->http->lastCall();

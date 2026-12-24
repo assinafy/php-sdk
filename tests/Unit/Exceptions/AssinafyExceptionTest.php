@@ -63,7 +63,7 @@ final class AssinafyExceptionTest extends TestCase
         $garbage = new ApiException('Slow down', 429, null, null, ['Retry-After' => 'soon-ish']);
         $this->assertNull($garbage->getRetryAfter());
 
-        foreach (['-1', '1.5', 'tomorrow', '+1 hour'] as $unreadable) {
+        foreach (['-1', '1.5', 'tomorrow', '+1 hour', 'Monday', 'Mon +2 weeks'] as $unreadable) {
             $value = new ApiException('Slow down', 429, null, null, ['Retry-After' => $unreadable]);
             $this->assertNull($value->getRetryAfter(), $unreadable);
         }

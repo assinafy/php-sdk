@@ -352,6 +352,7 @@ class SignerResource extends AbstractResource
         $this->assertEmail($email, 'Invalid email address', ['email' => $email]);
 
         $page = 1;
+        $pageCount = PHP_INT_MAX;
 
         do {
             $result = $this->withPagination($this->httpClient->get($this->accountPath('signers'), [
@@ -366,7 +367,8 @@ class SignerResource extends AbstractResource
                 }
             }
 
-            $pageCount = (int) ($result['pagination']['page_count'] ?? $page);
+            // Never above the first page's count, so a growing count cannot keep the loop running.
+            $pageCount = min($pageCount, (int) ($result['pagination']['page_count'] ?? $page));
             $page++;
         } while ($page <= $pageCount);
 

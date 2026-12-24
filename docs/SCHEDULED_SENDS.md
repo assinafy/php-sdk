@@ -36,7 +36,9 @@ options for a review step or a one-time transfer. Scheduled envelopes accept `al
 on the envelope itself. The API checks eligibility again when sending.
 
 Pass `require_scroll_to_end` as a boolean in the assignment options to require
-[scroll confirmation](SIGNER_DELIVERY.md#scroll-confirmation) at signing. Use existing workspace signers. Collect assignments require the usual page entries. The document
+[scroll confirmation](SIGNER_DELIVERY.md#scroll-confirmation) at signing, and
+`require_signature_image` to require a [signature image](SIGNER_DELIVERY.md#signature-image).
+Scheduled envelopes accept `require_signature_image` on the envelope itself. Use existing workspace signers. Collect assignments require the usual page entries. The document
 must be eligible for an assignment. Scheduling stores the request; it creates no assignment,
 sends no invitation and consumes no credits yet. The SDK preserves ordinary assignment validation.
 

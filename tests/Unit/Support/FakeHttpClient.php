@@ -104,7 +104,7 @@ final class FakeHttpClient implements HttpClientInterface
     private function record(string $method, string $uri, array $extra): Response
     {
         if ($this->responses === []) {
-            throw new \RuntimeException("No response queued for {$method} {$uri}");
+            throw new \LogicException("No response queued for {$method} {$uri}");
         }
 
         $this->calls[] = array_merge(['method' => $method, 'uri' => $uri], $extra);

@@ -138,7 +138,7 @@ final class SignerResourceTest extends TestCase
         $this->assertSame(['full_name' => 'New'], $call['body']);
 
         $this->http->queueJson(200, []);
-        $this->signers->delete('s1');
+        $this->assertSame(['status' => 200, 'message' => '', 'data' => []], $this->signers->delete('s1'));
         $this->assertSame('DELETE', $this->http->lastCall()['method']);
     }
 
@@ -215,7 +215,27 @@ final class SignerResourceTest extends TestCase
         $this->assertNotNull($hit);
         $this->assertSame('s2', $hit['id']);
         $this->assertCount(2, $this->http->calls);
-        $this->assertSame(2, $this->http->lastCall()['query']['page']);
+        foreach ([1, 2] as $page) {
+            $this->assertSame(
+                ['search' => 'wanted@example.com', 'page' => $page, 'per-page' => 100],
+                $this->http->calls[$page - 1]['query']
+            );
+        }
+    }
+
+    public function testFindByEmailStopsWhenThePageCountKeepsGrowing(): void
+    {
+        foreach ([2, 3, 4] as $page => $pageCount) {
+            $this->http->queueJson(200, [], [
+                'x-pagination-current-page' => [(string) ($page + 1)],
+                'x-pagination-page-count' => [(string) $pageCount],
+                'x-pagination-per-page' => ['100'],
+                'x-pagination-total-count' => [(string) ($pageCount * 100)],
+            ]);
+        }
+
+        $this->assertNull($this->signers->findByEmail('wanted@example.com'));
+        $this->assertCount(2, $this->http->calls);
     }
 
     public function testFindByEmailReturnsExactMatch(): void
