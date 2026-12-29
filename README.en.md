@@ -139,6 +139,8 @@ To require scrolling, set `['require_scroll_to_end' => true]` in the assignment 
 `sign()` only after the signer reaches the end. For `signMultiple()`, this applies to every document.
 Set `require_signature_image` to `true` to require a
 [signature image](docs/SIGNER_DELIVERY.md#signature-image) before signing.
+On paid plans, `hide_signers` keeps the [signers from seeing each
+other](docs/SIGNER_DELIVERY.md#hidden-signers).
 One contact can [sign in two capacities](docs/SIGNER_DELIVERY.md#signer-capacity-on-the-certificate)
 with one signature.
 
@@ -206,7 +208,10 @@ Single resources normally return `data` without the envelope. Paginated lists ke
 `pagination` from `X-Pagination-*`; binaries return a `string` of bytes.
 Handle `ValidationException`, `ApiException` and `NetworkException`. Branch on
 `ApiException::getErrorCode()` (`PlanRestricted`, `DocumentClosed`, …), not on the message. On 429,
-read `getRetryAfter()` and `getRateLimit()`; the SDK never retries automatically.
+read `getRetryAfter()` and `getRateLimit()`; the SDK never retries automatically. To repeat a creation
+safely after losing its response, resend the
+[`idempotencyKey`](docs/API_REFERENCE.md#additional-resource-methods) of that request. Use a new key for
+each object you create. OAuth tokens also need the matching read permission.
 
 ```bash
 composer install

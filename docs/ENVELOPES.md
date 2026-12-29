@@ -68,6 +68,12 @@ document added later inherits it. Omitted or `null` means none; the free plan an
 [signature image](SIGNER_DELIVERY.md#signature-image) before signing any document of the envelope,
 including documents added later.
 
+`hide_signers: true` (paid plans) keeps the signers from seeing each other, and `hide_signer_count: true`
+with it from learning how many they are. Send both in the estimate too. Documents added later follow the
+envelope. See [hidden signers](SIGNER_DELIVERY.md#hidden-signers). A placed field in `entries` accepts
+`field_name` and `field_required` as in an
+[assignment](API_REFERENCE.md#assignment-creation-body).
+
 `max_total_credits` caps the spend: a higher current cost returns `409 CreditCeilingExceeded`,
 without creating or charging anything. Estimates ignore the ceiling. One envelope consumes one
 plan document; notifications and biometric verification are charged once per signer, digital

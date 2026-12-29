@@ -341,4 +341,21 @@ final class AccountResourceTest extends TestCase
             }
         }
     }
+
+    public function testBrandColorsAreSentOnCreationAndUpdate(): void
+    {
+        $this->http->queueJson(200, ['id' => 'acc'])->queueJson(200, ['id' => 'acc']);
+
+        $this->accounts->create('Acme', colors: ['primary_color' => '2072b9'], accessToken: 'token');
+        $this->assertSame(['name' => 'Acme', 'primary_color' => '2072b9'], $this->http->lastCall()['body']);
+        $this->assertSame(['Authorization' => 'Bearer token'], $this->http->lastCall()['headers']);
+
+        $this->accounts->update(colors: [
+            'primary_color' => null, 'secondary_color' => 'ffffff', 'require_mfa' => false,
+        ]);
+        $this->assertSame(
+            ['primary_color' => null, 'secondary_color' => 'ffffff'],
+            $this->http->lastCall()['body']
+        );
+    }
 }

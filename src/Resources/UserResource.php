@@ -161,7 +161,7 @@ class UserResource extends AbstractResource
      * ]
      * ```
      *
-     * Available in production and sandbox; access depends on the authenticated account.
+     * Access depends on the authenticated account.
      *
      * @throws ValidationException on an unknown granularity, or on `daily` without a
      *     `YYYY-MM` month
@@ -230,7 +230,7 @@ class UserResource extends AbstractResource
      * ]
      * ```
      *
-     * Available in production and sandbox; access depends on the authenticated account.
+     * Access depends on the authenticated account.
      *
      * @throws ValidationException when called on a public client without an access token
      * @throws \Assinafy\SDK\Exceptions\ApiException 403 for a third-party OAuth access token
@@ -296,7 +296,7 @@ class UserResource extends AbstractResource
      * ]
      * ```
      *
-     * Available in production and sandbox; access depends on the authenticated account.
+     * Access depends on the authenticated account.
      *
      * @throws ValidationException when `$preferences` is empty, a code is unknown, or a
      *     value is not a boolean

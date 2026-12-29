@@ -193,6 +193,66 @@ Without an image, `sign()` and `signMultiple()` answer `400 SignatureMissing` an
 image the signer stored for an earlier document counts. A `DigitalCertificate` signer needs none.
 `collect` assignments always require both the signature and the initials images.
 
+## Hidden signers
+
+On paid plans, set `hide_signers` to `true` so the signers do not see each other. Add
+`hide_signer_count: true` to keep them from learning how many they are. Pass both in the options of
+`assignments()->create()`, `estimateCost()` and `schedule()`, of `documents()->createFromTemplate()` and
+`estimateCostFromTemplate()`, or at the top level of an envelope request. Both accept a JSON boolean or
+null, change no price and are set on creation only. An envelope applies them to every document,
+including those added later.
+
+```php
+$assignment = $client->assignments()->create(
+    'document-id',
+    [['id' => 'first-signer-id'], ['id' => 'second-signer-id']],
+    options: ['hide_signers' => true, 'hide_signer_count' => true],
+);
+// POST /documents/document-id/assignments
+// {"method":"virtual","signers":[{"id":"first-signer-id"},{"id":"second-signer-id"}],
+//  "hide_signers":true,"hide_signer_count":true}
+
+// The sender still reads every signer. Both keys are absent unless they were sent as true.
+$assignment['hide_signers'];      // true
+$assignment['hide_signer_count']; // true
+```
+
+- The sender is still named, even when the sender also signs. People who follow the document are told who
+  declined, including a signer who is one of them.
+- Where a response has `signers`, `copy_receivers` or `summary.signers`, a signer's code reads only that signer
+  there. With `hide_signer_count`, `summary` counts only them and their `step` is 1.
+- Each signer's certified copy names no other signer. The sender, approvers and copy receivers get the
+  whole document.
+- With `hide_signer_count`, `documents()->verify()` returns null for `signer_count` and
+  `completed_count`.
+- The text of the document is not changed: names written in it stay visible.
+
+The API answers `403 PlanRestricted` on the free plan, and `400` with a `DigitalCertificate` signer or for
+`hide_signer_count` without `hide_signers: true`.
+
+## Correcting a signer's contact
+
+Changing a signer's email or WhatsApp number with `signers()->update()` invalidates pending codes and the
+links that ask for them. `DigitalCertificate` and `IdDocumentFaceMatchBasic` links open without a code and
+keep working unless you also send `cancel_previous_links: true`, which replaces those sent through the
+changed channel:
+
+```php
+$signer = $client->signers()->update('signer-id', [
+    'email' => 'new-address@example.com',
+    'cancel_previous_links' => true,
+]);
+// PUT /accounts/{accountId}/signers/signer-id with this body; returns the updated Signer.
+
+$client->assignments()->resend('document-id', 'assignment-id', 'signer-id');
+```
+
+The new address becomes the one invited, but the update sends nothing: resend the invitation. The key
+accepts a JSON boolean or null and has no effect when neither contact changes. The API answers `400` when
+it is true and the request clears the contact instead of replacing it. A signer who has already signed
+keeps their link; in an envelope, once they have signed all of its documents. A contact the signer
+already verified on a document in progress cannot be changed (`400`).
+
 ## Stop automatic reminders
 
 `signerSession()->stopReminders(string $accessCode): array` sends

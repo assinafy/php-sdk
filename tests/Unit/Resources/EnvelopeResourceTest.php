@@ -21,12 +21,13 @@ final class EnvelopeResourceTest extends TestCase
         $this->assertSame($resource, $client->envelopes());
         $body = [
             'name' => 'Agreement', 'message' => null, 'max_total_credits' => 1.5, 'require_signature_image' => true,
-            'allow_handoff' => true,
+            'allow_handoff' => true, 'hide_signers' => true, 'hide_signer_count' => true,
             'signers' => [2 => ['id' => 's', 'embedded' => true, 'notification_methods' => [4 => 'Email']]],
             'documents' => [3 => ['id' => 'd', 'signer_ids' => [6 => 's'], 'method' => 'collect',
                 'copy_receiver_ids' => [2 => 'cc'], 'expires_at' => null,
                 'entries' => [7 => ['page_id' => 'page', 'fields' => [8 => ['signer_id' => 's', 'field_id' => 'f',
-                    'display_settings' => ['left' => 10, 'top' => 20, 'width' => 40, 'height' => 20]]]]]]],
+                    'display_settings' => ['left' => 10, 'top' => 20, 'width' => 40, 'height' => 20,
+                        'fontSize' => 12]]]]]]],
         ];
         $http->queueJson(200, ['id' => 'env'])->queueJson(200, ['total_credits' => 1.5]);
         $this->assertSame(['id' => 'env'], $resource->create($body, 'request-1'));
@@ -35,6 +36,8 @@ final class EnvelopeResourceTest extends TestCase
         $this->assertSame('accounts/acc/envelopes', $call['uri']);
         $this->assertTrue($call['body']['allow_handoff']);
         $this->assertTrue($call['body']['require_signature_image']);
+        $this->assertTrue($call['body']['hide_signers']);
+        $this->assertTrue($call['body']['hide_signer_count']);
         $this->assertTrue($call['body']['signers'][0]['embedded']);
         $this->assertSame(['Email'], $call['body']['signers'][0]['notification_methods']);
         $document = $call['body']['documents'][0];

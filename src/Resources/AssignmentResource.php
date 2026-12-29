@@ -229,7 +229,7 @@ class AssignmentResource extends AbstractResource
      *     'signing_urls' => [
      *         [
      *             'signer_id' => 'signer-id',
-     *             'url' => 'https://app-sandbox.assinafy.com.br/sign/document-id?email=person%40example.com',
+     *             'url' => 'https://app.assinafy.com.br/sign/document-id?email=person%40example.com',
      *             'embedded' => false,
      *         ],
      *     ],
@@ -251,12 +251,16 @@ class AssignmentResource extends AbstractResource
      *     Embedded signing supports Email or Whatsapp verification; the API answers 400 for an
      *     embedded DigitalCertificate or IdDocumentFaceMatchBasic signer.
      * @param array<string, mixed> $options
-     *     Optional keys: `entries` (required for collect), `message`, `expires_at` (ISO 8601
+     *     Optional keys: `entries` (required for collect; a placed field may carry `field_name`, its
+     *     label on this document, and `field_required`, whether the signer must fill it), `message`, `expires_at` (ISO 8601
      *     date-time or date, Unix seconds, or `null`/`0`/`''` for none), `copy_receiver_ids`
      *     (workspace signer IDs that receive the signed copy), require_scroll_to_end (boolean or null,
      *     also accepted by schedule(), see SignerSessionResource::sign()), `require_signature_image`
      *     (boolean or null, also accepted by schedule(); each signer must store a signature image
-     *     before signing, except with a digital certificate), `reminder` (`daily` or `weekly`
+     *     before signing, except with a digital certificate), `hide_signers` and `hide_signer_count`
+     *     (boolean or null, also accepted by estimateCost() and schedule(); paid plans only, 403
+     *     `PlanRestricted`: signers see neither each other nor, with the second, how many they are; not
+     *     with a DigitalCertificate signer), `reminder` (`daily` or `weekly`
      *     automatic e-mail reminders, up to 5 per signer; 403 `PlanRestricted` on the free plan),
      *     `max_total_credits` (creation ceiling; 409 CreditCeilingExceeded if exceeded).
      *     Paid plans can add distinct `approvers` (contact id, Email by default or Whatsapp)
@@ -400,7 +404,7 @@ class AssignmentResource extends AbstractResource
      *             'signing_urls' => [
      *                 [
      *                     'signer_id' => 'signer-id',
-     *                     'url' => 'https://app-sandbox.assinafy.com.br/sign/document-id?email=person%40example.com',
+     *                     'url' => 'https://app.assinafy.com.br/sign/document-id?email=person%40example.com',
      *                     'embedded' => false,
      *                 ],
      *             ],
@@ -449,7 +453,8 @@ class AssignmentResource extends AbstractResource
      *     'signers' => [['verification_method' => 'Email', 'notification_methods' => ['Email']]],
      * ]
      * ```
-     * For `collect`, supply field placements in `entries` as documented by {@see self::create()}.
+     * For `collect`, `entries` (see {@see self::create()}) are needed only when a contact signs in two
+     * capacities. Steps need not be contiguous here.
      *
      * The document must not have started signing yet; otherwise the API answers
      * `400 "A atribuição não pode ser criada para um documento com status '…'"`.
@@ -494,9 +499,6 @@ class AssignmentResource extends AbstractResource
         // `400 "Pelo menos um signatários precisa ser informado."`, so `collect` needs them too.
         $this->assertSigners($signers);
         $this->assertDigitalCertificateMethod($method, $signers);
-        if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
-            throw new ValidationException('Collect estimates require field entries');
-        }
 
         unset($options['method'], $options['signers']);
         $payload = array_merge(
@@ -686,7 +688,7 @@ class AssignmentResource extends AbstractResource
      *     'signing_urls' => [
      *         [
      *             'signer_id' => 'signer-id',
-     *             'url' => 'https://app-sandbox.assinafy.com.br/sign/document-id?email=person%40example.com',
+     *             'url' => 'https://app.assinafy.com.br/sign/document-id?email=person%40example.com',
      *             'embedded' => false,
      *         ],
      *     ],
@@ -694,7 +696,7 @@ class AssignmentResource extends AbstractResource
      * ```
      *
      * @param string|int|null $expiresAt ISO 8601 date or date-time, or Unix seconds; a missing offset is UTC,
-     *     a date alone expires at 23:59 UTC, and null or 0 removes the expiration
+     *     a date alone expires at 23:59 UTC, and null, 0 or '' removes the expiration
      * @return array<string, mixed>
      * @throws ValidationException when `$expiresAt` is not a valid ISO 8601 date or date-time
      */
@@ -1064,9 +1066,9 @@ class AssignmentResource extends AbstractResource
         if ($method === self::METHOD_COLLECT && ($options['entries'] ?? []) === []) {
             throw new ValidationException('Collect assignments require field entries');
         }
-        // Unix time (an integer, 0 for none) and an empty string (none) are forwarded as documented.
+        // An integer is Unix time (0 for none), forwarded as documented.
         $expiration = $options['expires_at'] ?? null;
-        if ($expiration !== null && $expiration !== '' && !is_int($expiration)) {
+        if ($expiration !== null && !is_int($expiration)) {
             if (!is_string($expiration)) {
                 throw new ValidationException('Expiration must be an ISO 8601 date-time');
             }
@@ -1217,8 +1219,8 @@ class AssignmentResource extends AbstractResource
             throw new ValidationException('Invalid signer entry', ['signer' => $signer]);
         }
 
-        $this->assertSequentialSteps($normalized);
         if ($requireId) {
+            $this->assertSequentialSteps($normalized);
             $this->assertDigitalCertificateSteps($normalized);
         }
 
@@ -1355,6 +1357,11 @@ class AssignmentResource extends AbstractResource
 
     private function assertDateTime(string $value): void
     {
+        // Unix seconds as text, and '' or '0' for no expiration, are forwarded as documented.
+        if (preg_match('/^\d*$/D', $value) === 1) {
+            return;
+        }
+
         $reason = Iso8601::reasonInvalid($value);
         if ($reason !== null) {
             throw new ValidationException('Expiration ' . $reason, ['expires_at' => $value]);

@@ -97,14 +97,22 @@ class TagResource extends AbstractResource
      * @param string      $name  display name; trimmed, whitespace-collapsed, max 64 chars
      * @param string|null $color 6-character hex color (with or without leading `#`); null for none
      * @param string|null $expand Comma-separated usage fields, see {@see TagResource::list()}
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each tag you mean to
+     *     create. Repeating it after a lost response returns the tag already created, whatever the body;
+     *     404 if it was deleted since, 409 `IdempotencyKeyInUse` while the first request is still running.
+     *     An OAuth token also needs `documents:read`, or its key is ignored.
      * @return array<string, mixed> the created tag
      *
      * @throws ValidationException when the name is empty, over 64 characters, or the color
      *     is not 6 hex characters
      * @throws \Assinafy\SDK\Exceptions\ApiException 409 when the name is already taken
      */
-    public function create(string $name, ?string $color = null, ?string $expand = null): array
-    {
+    public function create(
+        string $name,
+        ?string $color = null,
+        ?string $expand = null,
+        ?string $idempotencyKey = null
+    ): array {
         $this->assertName($name);
 
         $payload = ['name' => $name];
@@ -113,7 +121,12 @@ class TagResource extends AbstractResource
             $payload['color'] = $color;
         }
 
-        $response = $this->httpClient->post($this->accountPath('tags'), $payload, [], $this->expandQuery($expand));
+        $response = $this->httpClient->post(
+            $this->accountPath('tags'),
+            $payload,
+            $this->idempotencyHeaders($idempotencyKey),
+            $this->expandQuery($expand)
+        );
 
         return $this->data($response);
     }

@@ -62,12 +62,20 @@ class FieldResource extends AbstractResource
      * @param string               $name    label shown for the input
      * @param array<string, mixed> $options optional regex, is_required, is_active and, for choice,
      *     ['choices' => ['Monthly', 'Annual'], 'display' => 'radio'] (default menu)
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each field you mean to
+     *     create. Repeating it after a lost response returns the field already created, whatever the body;
+     *     404 if it was deleted since, 409 `IdempotencyKeyInUse` while the first request is still running.
+     *     An OAuth token also needs `documents:read`, or its key is ignored.
      * @return array<string, mixed> the created field definition
      *
      * @throws ValidationException when type or name is empty
      */
-    public function create(string $type, string $name, array $options = []): array
-    {
+    public function create(
+        string $type,
+        string $name,
+        array $options = [],
+        ?string $idempotencyKey = null
+    ): array {
         if (trim($type) === '') {
             throw new ValidationException('Field type is required', ['type' => $type]);
         }
@@ -78,7 +86,11 @@ class FieldResource extends AbstractResource
         unset($options['type'], $options['name']);
         $payload = array_merge(['type' => $type, 'name' => $name], $options);
 
-        $response = $this->httpClient->post($this->accountPath('fields'), self::fieldPayload($payload));
+        $response = $this->httpClient->post(
+            $this->accountPath('fields'),
+            self::fieldPayload($payload),
+            $this->idempotencyHeaders($idempotencyKey)
+        );
 
         return $this->data($response);
     }

@@ -3,6 +3,21 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.7.0] - 2026-12-29
+
+### Added
+
+- Repeat `create()` on accounts, signers, fields, tags and teams, and `documents()->upload()`, safely after a lost response by passing `idempotencyKey`. OAuth tokens also need `documents:read` (`teams:read` for teams).
+- Set a workspace’s `primary_color` and `secondary_color` with `colors` on `accounts()->create()` and `update()`.
+- Sort `signers()->list()` by `full_name` or `updated_at` with `sort`.
+- Guides for hiding signers from each other with `hide_signers` and `hide_signer_count`, naming a placed field with `field_name` and `field_required`, and replacing links already sent with `cancel_previous_links`.
+
+### Fixed
+
+- Estimate a `collect` assignment without field entries, and estimate signing steps that are not contiguous.
+- Accept Unix seconds as text in assignment expirations, and `''` or `'0'` in `resetExpiration()` to remove one.
+- Correct the documented `uploadLogo()` return value, and the authentication accepted by `signerDocuments()->listAsWorkspace()` and `searchAsWorkspace()`.
+
 ## [3.6.0] - 2026-12-24
 
 ### Added

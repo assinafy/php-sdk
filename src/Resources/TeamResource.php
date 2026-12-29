@@ -62,13 +62,20 @@ class TeamResource extends AbstractResource
      *
      * @param string $name at most 64 characters
      * @param string|null $visibility {@see self::VISIBILITY_TEAM} or {@see self::VISIBILITY_SENDER}
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each team you mean to
+     *     create. Repeating it after a lost response returns the team already created, whatever the body;
+     *     404 if it was deleted since, 409 `IdempotencyKeyInUse` while the first request is still running.
+     *     An OAuth token also needs `teams:read`, or its key is ignored.
      * @return array<string, mixed> the created team
      * @throws ValidationException when the name is blank
      * @throws \Assinafy\SDK\Exceptions\ApiException 400 for an invalid name or visibility;
      *     403 for a non-owner or `PlanRestricted`
      */
-    public function create(string $name, ?string $visibility = null): array
-    {
+    public function create(
+        string $name,
+        ?string $visibility = null,
+        ?string $idempotencyKey = null
+    ): array {
         if (trim($name) === '') {
             throw new ValidationException('Team name cannot be empty');
         }
@@ -78,7 +85,11 @@ class TeamResource extends AbstractResource
             $payload['visibility'] = $visibility;
         }
 
-        return $this->data($this->httpClient->post($this->accountPath('teams'), $payload));
+        return $this->data($this->httpClient->post(
+            $this->accountPath('teams'),
+            $payload,
+            $this->idempotencyHeaders($idempotencyKey)
+        ));
     }
 
     /**

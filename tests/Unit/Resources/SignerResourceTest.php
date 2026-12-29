@@ -255,4 +255,24 @@ final class SignerResourceTest extends TestCase
         $this->http->queueJson(200, [['id' => 's1', 'email' => 'other@example.com']]);
         $this->assertNull($this->signers->findByEmail('missing@example.com'));
     }
+
+    public function testListSortsOnlyWhenAsked(): void
+    {
+        $this->http->queueJson(200, [])->queueJson(200, []);
+
+        $this->signers->list(sort: '-updated_at');
+        $this->assertSame(['page' => 1, 'per-page' => 20, 'sort' => '-updated_at'], $this->http->lastCall()['query']);
+
+        $this->signers->list();
+        $this->assertSame(['page' => 1, 'per-page' => 20], $this->http->lastCall()['query']);
+    }
+
+    public function testUpdateForwardsPreviousLinkCancellation(): void
+    {
+        $this->http->queueJson(200, ['id' => 's1']);
+        $changes = ['email' => 'new@example.com', 'cancel_previous_links' => true];
+
+        $this->signers->update('s1', $changes);
+        $this->assertSame($changes, $this->http->lastCall()['body']);
+    }
 }

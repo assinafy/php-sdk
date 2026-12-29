@@ -50,11 +50,11 @@ class SignerDocumentResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'pending_signature',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/document-id',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/document-id',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -95,7 +95,7 @@ class SignerDocumentResource extends AbstractResource
      *                     'number' => 1,
      *                     'height' => 1651,
      *                     'width' => 1275,
-     *                     'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *                     'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *                 ],
      *                 'signer' => [
      *                     'id' => 'signer-id',
@@ -301,11 +301,11 @@ class SignerDocumentResource extends AbstractResource
      *             'name' => 'agreement.pdf',
      *             'status' => 'metadata_ready',
      *             'artifacts' => [
-     *                 'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *                 'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *                 'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *             ],
      *             'is_closed' => false,
-     *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/document-id',
+     *             'signing_url' => 'https://app.assinafy.com.br/sign/document-id',
      *             'decline_reason' => null,
      *             'declined_by' => null,
      *             'tags' => [],
@@ -318,7 +318,7 @@ class SignerDocumentResource extends AbstractResource
      *                     'number' => 1,
      *                     'height' => 1651,
      *                     'width' => 1275,
-     *                     'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *                     'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *                 ],
      *             ],
      *         ],
@@ -368,7 +368,7 @@ class SignerDocumentResource extends AbstractResource
      * ```
      * Non-empty `data` contains the document arrays shown in {@see self::list()}, with the
      * workspace's `tags` and the complete assignment.
-     * OAuth requires `documents:read`.
+     * Use an API key or a user-session Bearer: marketplace OAuth tokens always get 403.
      *
      * @param string $signerId the workspace signer ID
      * @param array<string, scalar> $filters optional `page`, `per-page` and `envelope_id`
@@ -392,8 +392,8 @@ class SignerDocumentResource extends AbstractResource
      * Search the signer's documents using the API's compact representation.
      * `GET /signers/{signer_id}/documents/search`
      *
-     * Matches `$term` against the document name. Unlike {@see self::list()} this route is
-     * not paginated and returns a flat array rather than the paginated envelope.
+     * Matches `$term` against the document name. Unlike {@see self::list()} this returns
+     * one page as a flat array, without the pagination envelope.
      *
      * Authentication: the signer access code. To search with the workspace API key or
      * Bearer token instead, call {@see self::searchAsWorkspace()}.
@@ -468,7 +468,7 @@ class SignerDocumentResource extends AbstractResource
      * ```
      * Matching document arrays have the shape shown in {@see self::search()}, with the
      * workspace's `tags`.
-     * OAuth requires `documents:read`.
+     * Use an API key or a user-session Bearer: marketplace OAuth tokens always get 403.
      *
      * @param string $signerId the workspace signer ID
      * @param string $term substring to match against the document name

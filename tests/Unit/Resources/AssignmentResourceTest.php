@@ -635,14 +635,13 @@ final class AssignmentResourceTest extends TestCase
         );
     }
 
-    public function testCollectEstimateRequiresEntries(): void
+    public function testCollectEstimateNeedsNeitherEntriesNorContiguousSteps(): void
     {
-        $this->expectException(ValidationException::class);
-        $this->assignments->estimateCost(
-            'doc1',
-            [['verification_method' => 'Email']],
-            AssignmentResource::METHOD_COLLECT
-        );
+        $this->http->queueJson(200, ['total_credits' => 0]);
+        $signers = [['verification_method' => 'Email', 'step' => 2]];
+
+        $this->assignments->estimateCost('doc1', $signers, AssignmentResource::METHOD_COLLECT);
+        $this->assertSame(['method' => 'collect', 'signers' => $signers], $this->http->lastCall()['body']);
     }
 
     /** The API prices per signer in both modes and refuses a signer-less estimate. */
@@ -701,7 +700,7 @@ final class AssignmentResourceTest extends TestCase
 
     public function testResetExpirationForwardsUnixTime(): void
     {
-        foreach ([1800000000, 0, null, '2099-12-31'] as $expiration) {
+        foreach ([1800000000, 0, null, '2099-12-31', '1800000000', '0', ''] as $expiration) {
             $this->http->queueJson(200, ['id' => 'a1']);
             $this->assignments->resetExpiration('doc', 'a1', $expiration);
             $this->assertSame(['expires_at' => $expiration], $this->http->lastCall()['body']);
@@ -718,5 +717,23 @@ final class AssignmentResourceTest extends TestCase
         $body = $this->http->lastCall()['body'];
         $this->assertSame([], $body['signers'][0]['notification_methods']);
         $this->assertFalse($body['require_signature_image']);
+    }
+
+    public function testHiddenSignersAndFieldLabelsReachEveryRequest(): void
+    {
+        $entries = [['page_id' => 'p1', 'fields' => [[
+            'signer_id' => 's1', 'field_id' => 'f1', 'field_name' => 'Unit number', 'field_required' => false,
+            'display_settings' => ['left' => 10, 'top' => 20, 'width' => 40, 'height' => 20, 'fontSize' => 12],
+        ]]]];
+        $options = ['entries' => $entries, 'hide_signers' => true, 'hide_signer_count' => true];
+        $this->http->queueJson(200, [])->queueJson(200, [])->queueJson(200, []);
+
+        $this->assignments->create('doc', ['s1'], 'collect', $options);
+        $this->assignments->estimateCost('doc', ['s1'], 'collect', $options);
+        $this->assignments->schedule('doc', ['s1'], 1800000000, 'collect', $options);
+
+        foreach ($this->http->calls as $call) {
+            $this->assertSame($options, array_intersect_key($call['body'], $options));
+        }
     }
 }

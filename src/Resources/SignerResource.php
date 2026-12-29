@@ -57,6 +57,10 @@ class SignerResource extends AbstractResource
      * added later with {@see self::update()}, but must be present **before** such an
      * assignment is created for the signer.
      *
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each signer you mean to
+     *     create. Repeating it after a lost response returns the signer already created, whatever the body;
+     *     404 if it was deleted since, 409 `IdempotencyKeyInUse` while the first request is still running.
+     *     An OAuth token also needs `documents:read`, or its key is ignored.
      * @return array<string, mixed> the created signer
      * @throws ValidationException on an empty name, malformed email or international phone,
      *     or a blank phone or government ID
@@ -65,7 +69,8 @@ class SignerResource extends AbstractResource
         #[\SensitiveParameter] string $fullName,
         #[\SensitiveParameter] ?string $email = null,
         #[\SensitiveParameter] ?string $whatsappPhoneNumber = null,
-        #[\SensitiveParameter] ?string $governmentId = null
+        #[\SensitiveParameter] ?string $governmentId = null,
+        ?string $idempotencyKey = null
     ): array {
         if (trim($fullName) === '') {
             throw new ValidationException('full_name is required', ['full_name' => $fullName]);
@@ -93,7 +98,11 @@ class SignerResource extends AbstractResource
             $payload['government_id'] = $governmentId;
         }
 
-        $response = $this->httpClient->post($this->accountPath('signers'), $payload);
+        $response = $this->httpClient->post(
+            $this->accountPath('signers'),
+            $payload,
+            $this->idempotencyHeaders($idempotencyKey)
+        );
 
         return $this->data($response);
     }
@@ -136,11 +145,11 @@ class SignerResource extends AbstractResource
      * `$search` matches name and email substrings. For an exact email lookup use
      * {@see self::findByEmail()}, which pages through and compares case-insensitively.
      *
-     * Request (query string): `page`, `per-page`, and `search` when supplied.
+     * Request (query string): `page`, `per-page`, and `search` and `sort` when supplied.
      *
      * Example query (no request body):
      * ```php
-     * ['page' => 1, 'per-page' => 20, 'search' => 'Jane']
+     * ['page' => 1, 'per-page' => 20, 'search' => 'Jane', 'sort' => '-updated_at']
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -167,6 +176,7 @@ class SignerResource extends AbstractResource
      * ]
      * ```
      *
+     * @param string|null $sort `full_name` (the default order) or `updated_at`; a `-` prefix sorts descending
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      *     full envelope with pagination lifted from response headers
@@ -175,12 +185,17 @@ class SignerResource extends AbstractResource
     public function list(
         int $page = 1,
         int $perPage = 20,
-        #[\SensitiveParameter] ?string $search = null
+        #[\SensitiveParameter] ?string $search = null,
+        ?string $sort = null
     ): array {
         $params = $this->paginationQuery($page, $perPage);
 
         if ($search !== null && $search !== '') {
             $params['search'] = $search;
+        }
+
+        if ($sort !== null) {
+            $params['sort'] = $sort;
         }
 
         return $this->withPagination($this->httpClient->get($this->accountPath('signers'), $params));
@@ -201,6 +216,11 @@ class SignerResource extends AbstractResource
      * changing a channel that has only unverified in-flight requests rotates their
      * access/verification codes, invalidating previously sent links and OTPs.
      *
+     * `cancel_previous_links: true` also replaces the signing links already sent through the changed
+     * channel without a code, for `DigitalCertificate` and `IdDocumentFaceMatchBasic` requests, and makes
+     * the new contact the one invited. True with a cleared contact answers 400. Nothing is sent: use
+     * {@see AssignmentResource::resend()} to deliver the new link.
+     *
      * `whatsapp_phone_number` follows the same international/local handling as
      * {@see self::create()}.
      *
@@ -211,6 +231,7 @@ class SignerResource extends AbstractResource
      *   'email'                 => 'jane@example.com',
      *   'whatsapp_phone_number' => '+5548999990000',
      *   'government_id'         => '11144477735',
+     *   'cancel_previous_links' => true,
      * ]
      * ```
      *
@@ -230,7 +251,7 @@ class SignerResource extends AbstractResource
      * `government_id` may be omitted or masked in the response.
      *
      * @param array<string, mixed> $data subset of { full_name, email, whatsapp_phone_number,
-     *     government_id }
+     *     government_id, cancel_previous_links }
      * @return array<string, mixed> the updated signer
      * @throws ValidationException when `$data` is empty or any supplied value is malformed
      */

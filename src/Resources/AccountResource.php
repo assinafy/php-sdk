@@ -324,6 +324,8 @@ class AccountResource extends AbstractResource
      * [
      *   'name'                     => 'Acme Inc.',  // required
      *   'notification_sender_type' => 'User',       // optional: 'User' | 'Account'
+     *   'primary_color'            => '2072b9',     // optional, from $colors
+     *   'secondary_color'          => 'ffffff',     // optional, from $colors
      * ]
      * ```
      *
@@ -333,8 +335,8 @@ class AccountResource extends AbstractResource
      *     'resource' => 'account',
      *     'id' => 'account-id',
      *     'name' => 'Acme Inc.',
-     *     'primary_color' => null,
-     *     'secondary_color' => null,
+     *     'primary_color' => '2072b9',
+     *     'secondary_color' => 'ffffff',
      *     'notification_sender_type' => 'User',
      *     'roles' => ['owner'],
      *     'is_delete_allowed' => true,
@@ -343,6 +345,12 @@ class AccountResource extends AbstractResource
      * ```
      *
      * @param string|null $notificationSenderType one of the `NOTIFICATION_SENDER_*` constants
+     * @param string|null $accessToken Bearer token for this call; null uses the configured authentication
+     * @param array{primary_color?: string|null, secondary_color?: string|null} $colors brand colors, each six
+     *     hex characters without `#`, or null for the default
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each workspace you mean to
+     *     create. Repeating it after a lost response returns the workspace already created, whatever the body;
+     *     404 if it was deleted since, 409 `IdempotencyKeyInUse` while the first request is still running.
      * @return array<string, mixed> the created account
      * @throws ValidationException on an empty name or unknown sender type
      * @throws \Assinafy\SDK\Exceptions\ApiException 403 with code `FreeWorkspaceLimit` when the
@@ -351,7 +359,9 @@ class AccountResource extends AbstractResource
     public function create(
         string $name,
         ?string $notificationSenderType = null,
-        #[\SensitiveParameter] ?string $accessToken = null
+        #[\SensitiveParameter] ?string $accessToken = null,
+        array $colors = [],
+        ?string $idempotencyKey = null
     ): array {
         if (trim($name) === '') {
             throw new ValidationException('Account name cannot be empty');
@@ -366,8 +376,8 @@ class AccountResource extends AbstractResource
 
         $response = $this->httpClient->post(
             'accounts',
-            $payload,
-            $this->bearerHeaders($accessToken)
+            $payload + self::brandColors($colors),
+            $this->bearerHeaders($accessToken) + $this->idempotencyHeaders($idempotencyKey)
         );
 
         return $this->data($response);
@@ -382,7 +392,10 @@ class AccountResource extends AbstractResource
      *
      * Request body (at least one key required):
      * ```
-     * ['name' => 'Acme Holdings', 'notification_sender_type' => 'Account', 'require_mfa' => true]
+     * [
+     *   'name' => 'Acme Holdings', 'notification_sender_type' => 'Account', 'require_mfa' => true,
+     *   'primary_color' => '2072b9', 'secondary_color' => null,  // from $colors
+     * ]
      * ```
      *
      * Example response (SDK return; optional fields depend on state):
@@ -392,7 +405,7 @@ class AccountResource extends AbstractResource
      *     'id' => 'account-id',
      *     'name' => 'Acme Holdings',
      *     'require_mfa' => true,
-     *     'primary_color' => null,
+     *     'primary_color' => '2072b9',
      *     'secondary_color' => null,
      *     'notification_sender_type' => 'Account',
      *     'roles' => ['owner'],
@@ -403,6 +416,8 @@ class AccountResource extends AbstractResource
      *
      * @param string|null $notificationSenderType one of the `NOTIFICATION_SENDER_*` constants
      * @param bool|null $requireMfa Require two-factor login in Assinafy apps. Null leaves the policy unchanged.
+     * @param array{primary_color?: string|null, secondary_color?: string|null} $colors brand colors, each six
+     *     hex characters without `#`, or null for the default
      * @throws \Assinafy\SDK\Exceptions\ApiException 409 OwnerMfaRequired if the enabling owner lacks MFA
      * @return array<string, mixed> the updated account
      * @throws ValidationException when nothing was supplied to update
@@ -410,7 +425,8 @@ class AccountResource extends AbstractResource
     public function update(
         ?string $name = null,
         ?string $notificationSenderType = null,
-        ?bool $requireMfa = null
+        ?bool $requireMfa = null,
+        array $colors = []
     ): array {
         $payload = [];
 
@@ -431,6 +447,8 @@ class AccountResource extends AbstractResource
         if ($requireMfa !== null) {
             $payload['require_mfa'] = $requireMfa;
         }
+
+        $payload += self::brandColors($colors);
 
         if ($payload === []) {
             throw new ValidationException(
@@ -563,7 +581,7 @@ class AccountResource extends AbstractResource
      * ]
      * ```
      *
-     * Available in production and sandbox; access depends on the authenticated account.
+     * Access depends on the authenticated account.
      *
      * @throws ValidationException on an unknown granularity, or on
      *     `daily` without a `YYYY-MM` month
@@ -622,12 +640,13 @@ class AccountResource extends AbstractResource
      * Example response (SDK return; optional fields depend on state):
      * ```php
      * [
-     *     'status' => 200,
-     *     'message' => '',
+     *     'mime_type' => 'image/png',
+     *     'version' => 1797361154,
+     *     'updated_at' => '2026-12-15T18:59:14Z',
      * ]
      * ```
      *
-     * @return array<string, mixed> the raw envelope
+     * @return array<string, mixed> the stored logo's type, version and update time
      * @throws \InvalidArgumentException when the file does not exist or is unreadable
      */
     public function uploadLogo(#[\SensitiveParameter] string $filePath): array
@@ -660,6 +679,17 @@ class AccountResource extends AbstractResource
         $response = $this->httpClient->delete($this->accountPath('logo'));
 
         return $response->getData() ?? [];
+    }
+
+    /**
+     * Keep only the colors, so branding input can never carry another workspace setting.
+     *
+     * @param array<string, mixed> $colors
+     * @return array<string, mixed>
+     */
+    private static function brandColors(array $colors): array
+    {
+        return array_intersect_key($colors, ['primary_color' => true, 'secondary_color' => true]);
     }
 
     /**

@@ -80,12 +80,13 @@ final class DocumentResourceTest extends TestCase
         $signers = [['role_id' => 'role', 'email' => 'signer@example.com', 'name' => 'Example Signer',
             'embedded' => true]];
         $this->documents->createFromTemplate('template', $signers, [
-            'max_total_credits' => 0.5, 'require_signature_image' => true,
+            'max_total_credits' => 0.5, 'require_signature_image' => true, 'hide_signers' => true,
         ], 'request-1');
         $call = $this->http->lastCall();
         $this->assertSame(['Idempotency-Key' => 'request-1'], $call['headers']);
         $this->assertSame([
             'signers' => $signers, 'max_total_credits' => 0.5, 'require_signature_image' => true,
+            'hide_signers' => true,
         ], $call['body']);
     }
 

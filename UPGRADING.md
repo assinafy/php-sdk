@@ -4,6 +4,15 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.7.0
+
+Existing calls need no changes. If you override resource methods, add the new optional parameters to
+`create()` on accounts, signers, fields, tags and teams, and to `documents()->upload()`,
+`accounts()->update()` and `signers()->list()`. If you save an
+[idempotency key](docs/API_REFERENCE.md#additional-resource-methods) per creation, use a new one for each
+object you mean to create.
+The User-Agent is `Assinafy-PHP-SDK/v3.7.0`.
+
 ## Upgrading to 3.6.0
 
 Existing calls need no changes. If you validate the complete email preference map, allow

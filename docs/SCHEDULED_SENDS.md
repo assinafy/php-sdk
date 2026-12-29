@@ -38,7 +38,8 @@ on the envelope itself. The API checks eligibility again when sending.
 Pass `require_scroll_to_end` as a boolean in the assignment options to require
 [scroll confirmation](SIGNER_DELIVERY.md#scroll-confirmation) at signing, and
 `require_signature_image` to require a [signature image](SIGNER_DELIVERY.md#signature-image).
-Scheduled envelopes accept `require_signature_image` on the envelope itself. Use existing workspace signers. Collect assignments require the usual page entries. The document
+Scheduled envelopes accept `require_signature_image` on the envelope itself. Both kinds of request
+also accept [`hide_signers` and `hide_signer_count`](SIGNER_DELIVERY.md#hidden-signers). Use existing workspace signers. Collect assignments require the usual page entries. The document
 must be eligible for an assignment. Scheduling stores the request; it creates no assignment,
 sends no invitation and consumes no credits yet. The SDK preserves ordinary assignment validation.
 
@@ -116,7 +117,8 @@ scheduled it, and a refusal answers as the create route would answer that member
 whose `max_total_credits` is below the current cost returns 409 with code `CreditCeilingExceeded`
 plus `total_credits` and `max_total_credits`. On a free plan whose daily signer email limit has
 no room now, it returns 429 with code `FreePlanEmailLimit` and a `Retry-After` header (read them with
-`ApiException::getErrorCode()` and `getRetryAfter()`). A refused immediate send charges nothing,
+`ApiException::getErrorCode()` and `getRetryAfter()`); a send with more invitations than the whole
+daily limit returns `FreePlanEmailLimitExceeded` instead and never fits. A refused immediate send charges nothing,
 e-mails no one and leaves the schedule pending: cancel it explicitly to stop the later attempt.
 Never automatically retry a mutation after an ambiguous timeout.
 

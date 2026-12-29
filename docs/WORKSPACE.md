@@ -96,6 +96,17 @@ $client->accounts()->updateIdentity([
 An empty `$changes` raises `ValidationException` without a request; a missing or invalid field
 answers `400`.
 
+## Brand colors
+
+`accounts()->create()` and `update()` take `colors` with `primary_color`, `secondary_color` or both: six
+hex characters without `#`, or null for the default. An invalid color answers `400` naming the field.
+
+```php
+$account = $client->accounts()->update(colors: ['primary_color' => '2072b9', 'secondary_color' => null]);
+// PUT /accounts/{accountId} with {"primary_color":"2072b9","secondary_color":null}
+// Returns the Account with both colors. Omitted keys stay unchanged.
+```
+
 ## Workspace login policy
 
 An owner using an API key or user session can pass `requireMfa` to `accounts()->update()`.

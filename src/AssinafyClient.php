@@ -386,12 +386,12 @@ class AssinafyClient
      *         'name' => 'agreement.pdf',
      *         'status' => 'metadata_ready',
      *         'artifacts' => [
-     *             'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *             'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *             'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *             'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *         ],
      *         'is_closed' => false,
      *         'has_contract' => false,
-     *         'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *         'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *         'verification_code' => null,
      *         'verification_url' => null,
      *         'decline_reason' => null,
@@ -406,7 +406,7 @@ class AssinafyClient
      *                 'number' => 1,
      *                 'height' => 1651,
      *                 'width' => 1275,
-     *                 'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *                 'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *             ],
      *         ],
      *     ],
@@ -492,7 +492,7 @@ class AssinafyClient
      *         'signing_urls' => [
      *             [
      *                 'signer_id' => 'signer-id',
-     *                 'url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token?email=signer%40example.com',
+     *                 'url' => 'https://app.assinafy.com.br/sign/signing-token?email=signer%40example.com',
      *             ],
      *         ],
      *     ],

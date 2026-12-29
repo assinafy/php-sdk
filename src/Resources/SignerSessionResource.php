@@ -501,11 +501,11 @@ class SignerSessionResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'pending_signature',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/document-id',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/document-id',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -519,7 +519,7 @@ class SignerSessionResource extends AbstractResource
      *             'number' => 1,
      *             'height' => 1651,
      *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *             'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *         ],
      *     ],
      *     'current_signer' => [
@@ -555,7 +555,7 @@ class SignerSessionResource extends AbstractResource
      *                     'number' => 1,
      *                     'height' => 1651,
      *                     'width' => 1275,
-     *                     'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *                     'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *                 ],
      *                 'signer' => [
      *                     'id' => 'signer-id',

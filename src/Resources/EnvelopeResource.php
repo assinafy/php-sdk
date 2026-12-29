@@ -50,6 +50,8 @@ class EnvelopeResource extends AbstractResource
      * Paid plans may enable one handoff of all remaining eligible documents per signer.
      * The original invitation channel applies once for the envelope. The default is false.
      * require_signature_image (boolean or null) makes each signer store a signature image first.
+     * hide_signers and hide_signer_count (boolean or null, paid plans) keep the signers from seeing
+     * each other and how many they are, on every document including those added later.
      * Response: the DocumentEnvelope array illustrated in docs/ENVELOPES.md.
      * An optional Idempotency-Key replays the original result without charging again.
      * A 200 means creation succeeded; inspect notification_history for delivery failures.

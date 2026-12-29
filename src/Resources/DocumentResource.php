@@ -103,10 +103,10 @@ class DocumentResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'uploaded',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
      *     ],
      *     'is_closed' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -120,12 +120,19 @@ class DocumentResource extends AbstractResource
      *
      * @param string|null $teamId team to file the document under: one the caller belongs to,
      *     or any workspace team for owners; needs the Teams plan feature (403 `PlanRestricted`)
+     * @param string|null $idempotencyKey `Idempotency-Key` header (a UUID, say), new for each document you mean to
+     *     create. Repeating it after a lost response returns the document already created, whatever the body;
+     *     404 if it was deleted since, 409 `IdempotencyKeyInUse` while the first request is still running.
+     *     An OAuth token also needs `documents:read`, or its key is ignored.
      * @return array<string, mixed> the created document
      * @throws ValidationException when the file is missing, unreadable, empty, of another type,
      *     or over 25 MB, or when `$teamId` is an empty string
      */
-    public function upload(#[\SensitiveParameter] string $filePath, ?string $teamId = null): array
-    {
+    public function upload(
+        #[\SensitiveParameter] string $filePath,
+        ?string $teamId = null,
+        ?string $idempotencyKey = null
+    ): array {
         self::assertUploadable($filePath);
         $fields = $teamId === null ? [] : $this->teamBody($teamId);
 
@@ -136,7 +143,8 @@ class DocumentResource extends AbstractResource
         $response = $this->httpClient->uploadFile(
             $this->accountPath('documents'),
             $filePath,
-            $fields
+            $fields,
+            $this->idempotencyHeaders($idempotencyKey)
         );
 
         return $this->data($response);
@@ -163,12 +171,12 @@ class DocumentResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'metadata_ready',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
      *     'has_contract' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -183,7 +191,7 @@ class DocumentResource extends AbstractResource
      *             'number' => 1,
      *             'height' => 1651,
      *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *             'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *         ],
      *     ],
      * ]
@@ -226,11 +234,11 @@ class DocumentResource extends AbstractResource
      *             'name' => 'agreement.pdf',
      *             'status' => 'metadata_ready',
      *             'artifacts' => [
-     *                 'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *                 'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *                 'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *             ],
      *             'is_closed' => false,
-     *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *             'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *             'verification_code' => null,
      *             'verification_url' => null,
      *             'decline_reason' => null,
@@ -245,7 +253,7 @@ class DocumentResource extends AbstractResource
      *                     'number' => 1,
      *                     'height' => 1651,
      *                     'width' => 1275,
-     *                     'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *                     'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *                 ],
      *             ],
      *         ],
@@ -310,11 +318,11 @@ class DocumentResource extends AbstractResource
      *             'status' => 'metadata_ready',
      *             'awaiting_certification' => false,
      *             'artifacts' => [
-     *                 'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *                 'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *                 'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *                 'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *             ],
      *             'is_closed' => false,
-     *             'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *             'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *             'verification_code' => null,
      *             'verification_url' => null,
      *             'decline_reason' => null,
@@ -377,11 +385,11 @@ class DocumentResource extends AbstractResource
      *     'name' => 'Service agreement.pdf',
      *     'status' => 'metadata_ready',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -493,10 +501,10 @@ class DocumentResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'rejected_by_user',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
      *     ],
      *     'is_closed' => true,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -675,7 +683,8 @@ class DocumentResource extends AbstractResource
      *         'payload' => [],
      *         'origin' => [
      *             'ip' => '<ip>',
-     *             'user-agent' => 'Assinafy-PHP-SDK/v2.2.0',
+     *             'user-agent' => 'Mozilla/5.0',
+     *             'location' => ['city' => 'Florianópolis', 'region_code' => 'SC', 'country' => 'BR'],
      *         ],
      *         'created_at' => '2026-09-01T12:00:00Z',
      *     ],
@@ -825,10 +834,11 @@ class DocumentResource extends AbstractResource
      * ```
      *
      * `agreement_code` is the agreement code printed on the document certificate. It may be null
-     * or absent (the sandbox omits it), so read it with `$result['agreement_code'] ?? null`.
+     * or absent, so read it with `$result['agreement_code'] ?? null`.
      *
      * A document erased by retention still verifies. Its erased_at timestamp records when the
      * files became unavailable. The signing dates and counts remain available.
+     * `signer_count` and `completed_count` are null for a document sent with `hide_signer_count`.
      *
      * An unknown or unsigned hash answers **200, not 404** — always branch on `is_valid`:
      * ```
@@ -1167,10 +1177,10 @@ class DocumentResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'uploaded',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
      *     ],
      *     'is_closed' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -1185,7 +1195,7 @@ class DocumentResource extends AbstractResource
      *             'number' => 1,
      *             'height' => 1651,
      *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *             'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *         ],
      *     ],
      * ]
@@ -1195,7 +1205,9 @@ class DocumentResource extends AbstractResource
      *     verification_method?, notification_methods?, embedded?, sign_as?, step? }`
      * @param array<string, mixed>             $options optional `name`, `message`, `editor_fields`,
      *     `expires_at`, `tags`, `team_id` (inherits the template team), `require_signature_image`
-     *     (boolean or null; signers must store a signature image first) and `max_total_credits`
+     *     (boolean or null; signers must store a signature image first), `hide_signers` and
+     *     `hide_signer_count` (boolean or null, paid plans; see {@see AssignmentResource::create()})
+     *     and `max_total_credits`
      * @param string|null $idempotencyKey Idempotency-Key header, unique per intended template document;
      *     reuse after ambiguous failure. A deleted result returns 404; an in-flight key returns 409.
      *     Signers may use email/name instead of id; existing id takes precedence. Embedded is forwarded.
@@ -1278,7 +1290,8 @@ class DocumentResource extends AbstractResource
      *
      * @param array<int, array<string, mixed>> $signers each entry: `{ role_id,
      *     verification_method?, notification_methods? }`
-     * @param array<string, mixed> $options optional `require_signature_image` (boolean or null)
+     * @param array<string, mixed> $options optional `require_signature_image`, `hide_signers` and
+     *     `hide_signer_count` (each boolean or null)
      * @return array<string, mixed>
      * @throws ValidationException when `$signers` is empty or an entry is malformed
      */
@@ -1331,12 +1344,12 @@ class DocumentResource extends AbstractResource
      *     'name' => 'agreement.pdf',
      *     'status' => 'metadata_ready',
      *     'artifacts' => [
-     *         'original' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/download/original',
-     *         'thumbnail' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/thumbnail',
+     *         'original' => 'https://api.assinafy.com.br/v1/documents/document-id/download/original',
+     *         'thumbnail' => 'https://api.assinafy.com.br/v1/documents/document-id/thumbnail',
      *     ],
      *     'is_closed' => false,
      *     'has_contract' => false,
-     *     'signing_url' => 'https://app-sandbox.assinafy.com.br/sign/signing-token',
+     *     'signing_url' => 'https://app.assinafy.com.br/sign/signing-token',
      *     'verification_code' => null,
      *     'verification_url' => null,
      *     'decline_reason' => null,
@@ -1351,7 +1364,7 @@ class DocumentResource extends AbstractResource
      *             'number' => 1,
      *             'height' => 1651,
      *             'width' => 1275,
-     *             'download_url' => 'https://sandbox.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
+     *             'download_url' => 'https://api.assinafy.com.br/v1/documents/document-id/pages/page-id/download',
      *         ],
      *     ],
      * ]

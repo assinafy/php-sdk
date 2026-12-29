@@ -139,6 +139,8 @@ para todos os documentos. Veja [como assinar em duas qualidades](docs/SIGNER_DEL
 com o mesmo contato e uma única assinatura.
 Use `require_signature_image` com valor `true` para exigir uma
 [imagem de assinatura](docs/SIGNER_DELIVERY.md#signature-image) antes de assinar.
+Em planos pagos, `hide_signers` impede que os [signatários vejam uns aos
+outros](docs/SIGNER_DELIVERY.md#hidden-signers).
 
 Em planos pagos, inclua `approvers` na estimativa e na criação da atribuição. Todos os aprovadores
 precisam aprovar antes do primeiro convite para assinatura. Após a verificação, consulte
@@ -203,7 +205,10 @@ Recursos individuais normalmente retornam `data` sem envelope. Listas paginadas 
 adicionam `pagination` a partir de `X-Pagination-*`; binários retornam `string` de bytes.
 Trate `ValidationException`, `ApiException` e `NetworkException`. Decida por
 `ApiException::getErrorCode()` (`PlanRestricted`, `DocumentClosed`, …), não pela mensagem. Em 429,
-consulte `getRetryAfter()` e `getRateLimit()`; o SDK não repete chamadas automaticamente.
+consulte `getRetryAfter()` e `getRateLimit()`; o SDK não repete chamadas automaticamente. Para repetir
+uma criação com segurança após perder a resposta, reenvie a
+[`idempotencyKey`](docs/API_REFERENCE.md#additional-resource-methods) daquela requisição. Use uma chave
+nova para cada objeto criado. Tokens OAuth também precisam da permissão de leitura correspondente.
 
 ```bash
 composer install
