@@ -137,4 +137,13 @@ final class ContractResourceTest extends TestCase
         $this->assertSame($data, $this->contracts->related('doc', 'document'));
         $this->assertSame(['expand' => 'document'], $this->http->lastCall()['query']);
     }
+
+    /** Dropping one reference with array_filter() must still send a JSON array. */
+    public function testUpdateSendsFilteredExternalReferencesAsArray(): void
+    {
+        $this->http->queueJson(200, ['document_id' => 'doc']);
+        $reference = ['system' => 'erp', 'id' => 'C-1042'];
+        $this->contracts->update('doc', ['external_references' => [1 => $reference]]);
+        $this->assertSame(['external_references' => [$reference]], $this->http->lastCall()['body']);
+    }
 }

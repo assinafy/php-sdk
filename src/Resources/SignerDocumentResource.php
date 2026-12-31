@@ -143,13 +143,9 @@ class SignerDocumentResource extends AbstractResource
         ?string $expand = null
     ): array {
         $signerId = $this->pathSegment($signerId, 'signer ID');
-        $query = $this->accessCodeQuery($accessCode);
-        if ($expand !== null) {
-            $query['expand'] = $expand;
-        }
         $response = $this->httpClient->get(
             "signers/{$signerId}/document",
-            $query
+            $this->accessCodeQuery($accessCode) + $this->expandQuery($expand)
         );
 
         return $this->data($response);

@@ -417,12 +417,12 @@ class WebhookResource extends AbstractResource
      * `PUT /accounts/{account_id}/webhooks/endpoints/{endpoint_id}`
      *
      * A partial update: only the keys sent change. A changed `url` must use HTTPS and cannot
-     * repeat another endpoint's (`400`). Changing the URL or setting `is_active` to true lifts
-     * a delivery hold. Turning `signing_enabled` on generates a secret when the endpoint has
-     * none and keeps the existing one otherwise; turning it off discards the secret. When this
-     * request turns signing on, the response carries the new `secret` once, as on create;
-     * otherwise `secret` is absent. `events: []` stops deliveries to the endpoint until events
-     * are added again. OAuth scope: `webhooks:write`.
+     * repeat another endpoint's (`400`). Sending `url` for an active endpoint, or setting
+     * `is_active` to true, lifts a delivery hold. Turning `signing_enabled` on generates a secret
+     * when the endpoint has none and keeps the existing one otherwise; turning it off discards the
+     * secret. When this request turns signing on, the response carries the new `secret` once, as on
+     * create; otherwise `secret` is absent. `events: []` stops deliveries to the endpoint until
+     * events are added again. OAuth scope: `webhooks:write`.
      *
      * Request body (any subset, at least one key):
      * ```php
@@ -731,11 +731,12 @@ class WebhookResource extends AbstractResource
      * ```
      *
      * `http_status`, `response_body`, and `error` are the diagnostics for a failed delivery —
-     * they record what your endpoint actually answered. On a successful delivery `delivered`
+     * they record what your endpoint actually answered. `response_body` is cut at 2,000 bytes and is
+     * null unless the requester owns the workspace. On a successful delivery `delivered`
      * is true and `error` is empty.
      *
      * @param array<string, scalar> $filters optional `endpoint_id`, `event`, `delivered`,
-     *     `from`, `to`, `page`, `per-page`
+     *     `from`, `to`, `sort` (`created_at` or `delivered`, `-` for descending), `page`, `per-page`
      * @return array{status?: int, message?: string, data?: array<int, array<string, mixed>>,
      *     pagination?: array{current_page: int, page_count: int, per_page: int, total_count: int}}
      *     full envelope with pagination lifted from response headers
@@ -757,7 +758,7 @@ class WebhookResource extends AbstractResource
      * Sends the entry's event again, once, to the entry's endpoint at its current URL, even
      * while the endpoint is held — use it after fixing an outage. The body is rebuilt with
      * `subject` and `object` in their current state and keeps the same `webhook-id`; a
-     * delivered retry lifts the hold. `$dispatchId` is the `id` of an entry from
+     * delivered retry lifts the hold of an active endpoint. `$dispatchId` is the `id` of an entry from
      * {@see self::dispatches()}.
      *
      * A retry creates a **new** dispatch record rather than mutating the old one, so the

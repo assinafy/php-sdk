@@ -36,7 +36,7 @@ class FieldResource extends AbstractResource
      * [
      *   'type'        => 'text',            // required — a code from types()
      *   'name'        => 'Job title',       // required — the label the signer sees
-     *   'regex'       => '^[A-Z].*$',       // optional extra constraint
+     *   'regex'       => '^[A-Z].*$',       // checked for text, personName and companyName only
      *   'is_required' => true,              // optional, defaults to true
      * ]
      * ```

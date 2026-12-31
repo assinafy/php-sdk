@@ -4,6 +4,10 @@ Install a published release with `composer require assinafy/php-sdk:^3.0`. Remov
 VCS/path repository overrides if they prevent Composer from resolving the Packagist package.
 Use the documentation shipped with the installed tag; `main` may include unreleased changes.
 
+## Upgrading to 3.7.1
+
+No changes are required. The User-Agent is `Assinafy-PHP-SDK/v3.7.1`.
+
 ## Upgrading to 3.7.0
 
 Existing calls need no changes. If you override resource methods, add the new optional parameters to

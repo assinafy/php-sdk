@@ -879,7 +879,7 @@ receiver's stored value at once. Pass `keepPrevious: true` to retain the previou
 24 hours; `rotateEndpointSecretWithMetadata()` also returns the overlap expiry. OAuth applications may rotate with `webhooks:write`. Each event
 can receive up to six attempts about ten minutes apart; after ten failed deliveries the endpoint is
 held and probes the oldest missed event on the published backoff. A successful probe or manual
-retry lifts the hold and drains the backlog oldest first. Dispatch entries remain available for
+retry lifts the hold of an active endpoint and drains the backlog oldest first. Dispatch entries remain available for
 seven days. The subscription methods `register()`, `get()`, `deactivate()` and `activate()` act on
 the account's oldest endpoint.
 

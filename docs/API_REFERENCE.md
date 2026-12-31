@@ -5,7 +5,7 @@ This reference maps every public resource method in this SDK to the Assinafy API
 - <https://api.assinafy.com.br/v1/docs>
 - <https://api.assinafy.com.br/v1/docs/openapi.json>
 
-This reference describes SDK version 3.7.0. Install published releases with
+This reference describes SDK version 3.7.1. Install published releases with
 `composer require assinafy/php-sdk` and use the documentation shipped with the selected tag.
 See [INSTALLATION.md](INSTALLATION.md) for setup.
 
@@ -108,7 +108,7 @@ with `Retry-After` (seconds). The SDK never retries automatically; on `ApiExcept
 
 | Area | Behavior |
 |---|---|
-| Document tags | `replaceTags()` and `appendTags()` send tag **names**, despite an OpenAPI property description that calls the strings tag IDs. Missing names are created automatically. All four document-tag methods map to OpenAPI operations. |
+| Document tags | `replaceTags()` and `appendTags()` send tag **names**, not IDs, at most 1,000 per request. Missing names are created automatically. All four document-tag methods map to OpenAPI operations. |
 | Authenticated-user payload | `GET /users/self` may return `data: {user: AuthUser, accounts: AuthAccount[]}` instead of `data: AuthUser`. `UserResource::get()` accepts both shapes and returns `AuthUser`. Use `AccountResource::list()` for account discovery. |
 | Statistics availability | Account and user statistics return `DocumentStatsRow[]` in sandbox and production. |
 | Public send-token body | The operation requires `{ "recipient": "...", "channel": "email" }` — both mandatory, with `channel` restricted to the enum `["email"]`. The recipient must identify a signer assigned to the document. |
@@ -503,7 +503,9 @@ copy_receiver_ids[]     workspace signer IDs that receive the signed copy; empty
                         (`copy_receivers[]` is still forwarded unchanged)
 reminder                "daily" | "weekly": automatic e-mail reminders to Email-notified signers,
                         weekdays 9h-18h São Paulo time, up to 5 per signer, charged as a manual
-                        e-mail reminder; set on creation only; 403 PlanRestricted on the free plan
+                        e-mail reminder; set on creation only; 403 PlanRestricted on the free plan.
+                        They stop when the signer signs, opts out, or has their identity check
+                        declined or abandoned, and when the document closes or expires
 max_total_credits       number >= 0; 409 CreditCeilingExceeded when the request costs more
 ```
 
@@ -541,7 +543,7 @@ branch on `getErrors()['code'] === AssignmentResource::ERROR_DIGITAL_CERTIFICATE
 | `replaceSigner($documentId, $signerId, $replacementSignerId, $documentIds, $reason, $maxTotalCredits = null)` | [`POST /v1/documents/{documentId}/signers/{signerId}/replacement`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fsigners%2F%7BsignerId%7D%2Freplacement) | Workspace, original sender | JSON `{document_ids, signer_id, reason, max_total_credits?}` from the [confirmed preview](SIGNER_DELIVERY.md#sender-replacement). | `[]` | `200, 400, 401, 403, 404, 409, 500` |
 | `resend($documentId, $assignmentId, $signerId)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/resend`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Fresend) | Workspace | Path parameters only. | Unwrapped `{is_sent, document_id, signer_id}`. | `200; 400 not pending, past its deadline, already signed, earlier step, or reminded within 2 minutes or 10 times in 24 hours, 401, 403, 404, 500` |
 | `estimateResendCost($documentId, $assignmentId, $signerId)` | [`POST /v1/documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/estimate-resend-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fsigners%2F%7BsignerId%7D%2Festimate-resend-cost) | Workspace | Path parameters only. | Unwrapped `ResendCostEstimate`. | `200; 401, 500` |
-| `resetExpiration($documentId, $assignmentId, $expiresAt)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Freset-expiration) | Workspace | Required JSON body with the `expires_at` key: an ISO-8601 date or date-time or Unix seconds, at least one hour in the future, or `null`/`0` to remove the expiration. A missing offset means UTC; a date alone means 23:59 UTC. Not allowed once the document is closed. | Unwrapped `Assignment`; `expires_at` is `null` after clearing. | `200; 400, 401, 404, 500` |
+| `resetExpiration($documentId, $assignmentId, $expiresAt)` | [`PUT /v1/documents/{documentId}/assignments/{assignmentId}/reset-expiration`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Freset-expiration) | Workspace | Required JSON body with the `expires_at` key: an ISO-8601 date or date-time or Unix seconds, at least one hour in the future, or `null`/`0` to remove the expiration. A missing offset means UTC; a date alone means 23:59 UTC. Pending signers invited by e-mail whose turn has come are told, unless the expiration is the one it already has. Not allowed once the document is closed. | Unwrapped `Assignment`; `expires_at` is `null` after clearing. | `200; 400, 401, 404, 500` |
 | `whatsappNotifications($documentId, $assignmentId)` | [`GET /v1/documents/{documentId}/assignments/{assignmentId}/whatsapp-notifications`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fdocuments%2F%7BdocumentId%7D%2Fassignments%2F%7BassignmentId%7D%2Fwhatsapp-notifications) | Workspace | Path parameters only. | Unwrapped `WhatsappNotification[]`. Production strips button URLs. Read-only members also receive masked verification codes. | `200; 401, 500` |
 
 ### Identity-document review
@@ -695,11 +697,11 @@ closes). The `DocumentResource` methods below use the workspace credential.
 | `publicInfo($documentId)` | [`GET /v1/public/documents/{documentId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fpublic%2Fdocuments%2F%7BdocumentId%7D) | Public | Document path ID. | Unwrapped `{resource, id, name, page_count, created_by}` public projection. | `200; 404, 500` |
 | `sendToken($documentId, $recipient, $channel)` | [`PUT /v1/public/documents/{documentId}/send-token`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Fpublic%2Fdocuments%2F%7BdocumentId%7D%2Fsend-token) | Public | Service JSON `{recipient, channel: "email"}`. `recipient` must belong to a signer already assigned to this document. | Unwrapped `{document: {resource, id, name, page_count, created_by}, channel, recipient}`. | `200; 400, 404, 429 within two minutes of the last send, 500` |
 | `listTags($documentId, $expand = null)` | [`GET /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Account/document path IDs. | Unwrapped `Tag[]`. | `200; 401, 500` |
-| `replaceTags($documentId, $tagNames, $expand = null)` | [`PUT /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Required JSON `{tags: string[]}`. Despite an upstream description saying IDs, runtime values are names and missing names are auto-created. Empty replaces the set with none. | Unwrapped `Tag[]`. | `200; 401, 500` |
-| `appendTags($documentId, $tagNames, $expand = null)` | [`POST /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Required JSON `{tags: string[]}` using names; missing names are auto-created. SDK rejects an empty list. | Unwrapped `Tag[]`. | `200; 401, 500` |
+| `replaceTags($documentId, $tagNames, $expand = null)` | [`PUT /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Required JSON `{tags: string[]}`. Values are names, at most 1,000 per request; missing names are auto-created. Empty replaces the set with none. | Unwrapped `Tag[]`. | `200; 401, 500` |
+| `appendTags($documentId, $tagNames, $expand = null)` | [`POST /v1/accounts/{accountId}/documents/{documentId}/tags`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags) | Workspace | Required JSON `{tags: string[]}` using names, at most 1,000 per request; missing names are auto-created. SDK rejects an empty list. | Unwrapped `Tag[]`. | `200; 401, 500` |
 | `detachTag($documentId, $tagId)` | [`DELETE /v1/accounts/{accountId}/documents/{documentId}/tags/{tagId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fdocuments%2F%7BdocumentId%7D%2Ftags%2F%7BtagId%7D) | Workspace | Account, document, and tag path IDs. | Unwrapped `{detached: boolean}`. | `200; 401, 500` |
 | `createFromTemplate($templateId, $signers, $options, $idempotencyKey = null)` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments) | Workspace | See [Create from template body](#create-from-template-body). Optional `Idempotency-Key` header replays the original creation result. `DigitalCertificate` requires a template without placed signer fields; otherwise the API returns `400`. | Unwrapped `Document` with `status: uploaded` and `assignment: null`. The assignment is created in the background: follow it with `get()` or the `assignment_created` / `document_processing_failed` webhooks. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 409 CreditCeilingExceeded/IdempotencyKeyInUse, 500` |
-| `estimateCostFromTemplate($templateId, $signers, $options = [])` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments%2Festimate-cost) | Workspace | Required `{signers: [{role_id, verification_method?, notification_methods?}]}`; signer ID is not required. `$options` accepts `require_signature_image`. `DigitalCertificate` returns `400` when placed signer fields make the assignment `collect`. | Unwrapped `CostEstimate`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 500` |
+| `estimateCostFromTemplate($templateId, $signers, $options = [])` | [`POST /v1/accounts/{accountId}/templates/{templateId}/documents/estimate-cost`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ftemplates%2F%7BtemplateId%7D%2Fdocuments%2Festimate-cost) | Workspace | Required `{signers: [{role_id, verification_method?, notification_methods?}]}`; signer ID is not required. The signers (by `id`, or by `email` and `name`) and options of `createFromTemplate()` are accepted as they are. `DigitalCertificate` returns `400` when placed signer fields make the assignment `collect`. | Unwrapped `CostEstimate`. | `200; 400, 401, 403 FreePlanSignerLimit/PlanRestricted/InsufficientScope, 404, 500` |
 
 ### Create from template body
 
@@ -721,7 +723,7 @@ editor_fields[]
 name                     generated document name
 message                  signer invitation message
 expires_at               ISO-8601 date-time
-tags[]                   tag names; missing names are created
+tags[]                   up to 1,000 tag names; missing names are created
 team_id                  inherits the template team when assigned, otherwise optional
 require_signature_image  boolean or null; see SIGNER_DELIVERY.md#signature-image
 max_total_credits        number >= 0; 409 CreditCeilingExceeded when the request costs more
@@ -914,7 +916,7 @@ signer's step, `410` once the code closes).
 | SDK method | Official operation | Auth | Request | SDK success return | Statuses |
 |---|---|---|---|---|---|
 | `list($includeInactive, $includeStandard)` | [`GET /v1/accounts/{accountId}/fields`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields) | Workspace | Optional boolean query `include_inactive`, `include_standard`. | Unwrapped `Field[]`; not documented as paginated. | `200; 401, 500` |
-| `create($type, $name, $options, $idempotencyKey = null)` | [`POST /v1/accounts/{accountId}/fields`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields) | Workspace | Required JSON `name`, `type`; optional `regex` (nullable), `is_required`, `is_active`, `choices` and `display`. Optional [`Idempotency-Key`](#additional-resource-methods) header. | Unwrapped `Field`. | `200; 400, 401, 403, 404 or 409 on a repeated key, 500` |
+| `create($type, $name, $options, $idempotencyKey = null)` | [`POST /v1/accounts/{accountId}/fields`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields) | Workspace | Required JSON `name`, `type`; optional `regex` (nullable; it must compile, and only `text`, `personName` and `companyName` values are checked against it, up to 10,000 characters), `is_required`, `is_active`, `choices` and `display`. Optional [`Idempotency-Key`](#additional-resource-methods) header. | Unwrapped `Field`. | `200; 400, 401, 403, 404 or 409 on a repeated key, 500` |
 | `get($fieldId)` | [`GET /v1/accounts/{accountId}/fields/{fieldId}`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D) | Workspace | Field path ID. | Unwrapped `Field`. | `200; 401, 404, 500` |
 | `update($fieldId, $data)` | [`PUT /v1/accounts/{accountId}/fields/{fieldId}`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D) | Workspace | Required JSON object; send changes to `name`, `type`, nullable `regex`, `is_active`, `is_required`, `choices` or `display`. | Unwrapped `Field`. | `200; 401, 404, 500` |
 | `delete($fieldId)` | [`DELETE /v1/accounts/{accountId}/fields/{fieldId}`](https://api.assinafy.com.br/v1/docs/markdown?method=delete&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Ffields%2F%7BfieldId%7D) | Workspace | Field path ID. | Unwrapped empty list. | `200; 401, 404, 500` |
@@ -1142,7 +1144,7 @@ an event receives it independently. The subscription methods (`register`, `get`,
 | `deactivate()` | [`PUT /v1/accounts/{accountId}/webhooks/inactivate`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Finactivate) | Workspace | No body. | Unwrapped `WebhookSubscription`. | `200; 401, 500` |
 | `activate()` | Composite over [`GET`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fsubscriptions) and [`PUT /v1/accounts/{accountId}/webhooks/subscriptions`](https://api.assinafy.com.br/v1/docs/markdown?method=put&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2Fsubscriptions) | Workspace | Reads the stored subscription and re-sends it with `is_active=true`; throws when no URL is configured. | Unwrapped `WebhookSubscription`. | Combined get/update behavior. |
 | `eventTypes()` | [`GET /v1/webhooks/event-types`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Fwebhooks%2Fevent-types) | Workspace | No parameters. | Unwrapped `WebhookEventType[]`. | `200; 401, 500` |
-| `dispatches($filters)` | [`GET /v1/accounts/{accountId}/webhooks`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks) | Workspace | Query `endpoint_id`, `event`, `delivered: "true"\|"false"`, Unix `from`, Unix `to`, `page`, `per-page`. | Envelope with `data: WebhookDispatch[]` and normalized `pagination`. | `200; 401, 500` |
+| `dispatches($filters)` | [`GET /v1/accounts/{accountId}/webhooks`](https://api.assinafy.com.br/v1/docs/markdown?method=get&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks) | Workspace | Query `endpoint_id`, `event`, `delivered: "true"\|"false"`, Unix `from`, Unix `to`, `sort` (`created_at` or `delivered`, `-` for descending; default `-created_at`), `page`, `per-page`. | Envelope with `data: WebhookDispatch[]` and normalized `pagination`. | `200; 401, 500` |
 | `retryDispatch($dispatchId)` | [`POST /v1/accounts/{accountId}/webhooks/{historyId}/retry`](https://api.assinafy.com.br/v1/docs/markdown?method=post&path=%2Fv1%2Faccounts%2F%7BaccountId%7D%2Fwebhooks%2F%7BhistoryId%7D%2Fretry) | Workspace | Dispatch history path ID. | Unwrapped new `WebhookDispatch`. | `200; 400, 401, 404, 500` |
 
 ## Schema dictionary
@@ -1213,8 +1215,8 @@ mutually exclusive and always sum to `signature_requests`.
 | `AssignmentSigner` | Every `Signer` field plus `verification_method?`, `notification_methods: string[]?`, `step: integer?`, `notified: boolean?`, `identity_verification_status: Pending\|InReview\|Approved\|Declined\|Expired\|Abandoned?`, `completed: boolean?`, `notification_history: NotificationHistoryEntry[]?`. |
 | `NotificationHistoryEntry` | `event`, `status: "sent"\|"delivered"\|"opened"\|"failed"` (furthest stage reached), `error_code: MailboxFull\|AddressNotFound\|AddressSuppressed\|ContentRejected\|MarkedAsSpam\|NotOnWhatsapp\|RecipientRestricted\|NotSent\|Unknown?` and `error_message?` (only when `failed`), `sent_at: date-time?`, `failed_at: date-time?`. |
 | `DisplaySettings` | Required `left: number >= 0`, `top: number >= 0`, `width: number > 0`, `height: number > 0`, `fontSize: number > 0`; optional `fontFamily: string`, `backgroundColor: string`. Geometry is in 150-DPI page-image pixels from the upper-left corner and must remain within the page. |
-| `AssignmentItem` | `id`, `page: DocumentPage?`, `signer: object`, `field: object?`, `field_name: string?` (the label this document gave the field, already in `field.name`), `display_settings: DisplaySettings\|open legacy value`, `value: object?`, `completed: boolean`. Collect items use `DisplaySettings`; virtual/legacy responses may return an empty or non-object value. |
-| `AssignmentSummary` | `signer_count: integer`, `completed_count: integer`, `signers: object[]`. |
+| `AssignmentItem` | `id`, `page: DocumentPage?`, `signer: object?` (`null` once the contact is deleted), `field: object?`, `field_name: string?` (the label this document gave the field, already in `field.name`), `display_settings: DisplaySettings\|[]\|""\|null`, `value` (`null` until completed), `completed: boolean`. Numbers in `display_settings` come back as text when sent as text; items with no place on a page, as in `virtual`, have it empty. `value` is text for most fields, a boolean for a `checkbox`, a number when sent as one, `SIGNED` for a `virtual` signature, and possibly a list or object for `signature` and `initial`. |
+| `AssignmentSummary` | `signer_count: integer`, `completed_count: integer`, `signers: Signer[]`, each with `completed: boolean`. |
 | `SigningUrl` | `signer_id`, `url: string?`, `embedded: boolean`. With Email the URL is a page where the signer asks for their invitation again; it is `null` for a signer notified only by WhatsApp and for an embedded signer. It has no access-code field, and the URL must not be parsed as if one were present. |
 | `CostEstimate` | `documents: integer`, `credits: number`, `needs_extra_document`, `extra_document_cost: number`, `total_credits: number`, `breakdown: CostEstimateBreakdownItem[]`, `document_balance: number`, `credit_balance: number`, `has_sufficient_resources`, `blocking_reason?`, `message?`. |
 | `CostEstimateBreakdownItem` | `code`, `name`, `cost: number`, `quantity: integer`, `unit_cost: number`. |
@@ -1257,7 +1259,7 @@ A resend estimate returns the following SDK value for Email notifications. Use
 | `Template` | `resource`, `id`, `team_id?`, `name`, `document_name?`, `message?`, `status`, `pages: TemplatePage[]`, `roles: TemplateRole[]`, `tags: {id,name}[]`, `default_document_tags: {id,name}[]`, `created_at`, `updated_at`. |
 | `TemplatePage` | `id`, `number`, `height`, `width`, `download_url`, `fields: TemplateFieldPlacement[]`. |
 | `TemplateFieldPlacement` | `id`, `field_id`, `role_id`, `label`, `display_settings: object`, `created_at`, `updated_at`. |
-| `TemplateRole` | `id`, `name`, `assignment_type`, `created_at`, `updated_at`. |
+| `TemplateRole` | `id`, `name`, `assignment_type: Editor\|Signer\|CopyReceiver`, `created_at`, `updated_at`. |
 
 Template status is one of `Uploading`, `Uploaded`, `Processing`, `Ready`, or `Failed`; readiness checks accept either casing.
 
@@ -1268,7 +1270,7 @@ Template status is one of `Uploading`, `Uploaded`, `Processing`, `Ready`, or `Fa
 | `WebhookEndpoint` | Single responses add `resource`; all responses include `id`, `name: string?`, `url`, `email`, `events: string[]`, `is_active`, `is_held`, `held_since?`, `signing_enabled`, `created_at`, `updated_at`. |
 | `WebhookEndpointSecret` | `secret: string`, a `whsec_` prefix followed by the base64-encoded HMAC key. Secret reads and rotation return this object inside `data`; SDK methods return the string. |
 | `WebhookSubscription` | `events: string[]`, `is_active`, `is_held`, `held_since: integer?` (Unix seconds; `null` while deliveries run), `url?`, `email?`, `updated_at?`. |
-| `WebhookDispatch` | `resource`, `id`, `event`, `activity_id: integer`, `endpoint_id?`, `endpoint?`, `payload: object?`, `delivered`, `webhook_id?`, `attempt: integer?`, `kind: scheduled\|probe\|manual`, `will_retry`, `duration_ms: integer?` (`null` when no request was sent), `http_status: integer?`, `response_body?`, `error?`, `created_at`, `updated_at`. Stored response body is truncated to 2,000 characters. |
+| `WebhookDispatch` | `resource`, `id`, `event`, `activity_id: integer`, `endpoint_id?`, `endpoint?`, `payload: object?`, `delivered`, `webhook_id?`, `attempt: integer?`, `kind: scheduled\|probe\|manual`, `will_retry`, `duration_ms: integer?` (`null` when no request was sent), `http_status: integer?`, `response_body?`, `error?`, `created_at`, `updated_at`. `response_body` is cut at 2,000 bytes and then ends in `... (truncated)`; it is `null` unless the requester owns the workspace. |
 | `WebhookEvent` | Required `id: integer`, `event: string`, `created_at: integer` Unix seconds, `subject: object`, `object: object`, `account_id: string`; nullable `message`, `payload: object?`, `origin: {ip,user-agent}?`. See the complete incoming body and event catalog below. |
 | `WebhookEventType` | `id`, `description`. |
 | `WhatsappNotification` | `sent_at: date-time`, `header`, `body`, `buttons: {text}[]`, `phone_number`, `signer_id`. |
@@ -1294,8 +1296,8 @@ Webhook deliveries are outbound requests from Assinafy to every active endpoint 
 | Method and media type | `POST`, `Content-Type: application/json`, `Connection: close`. |
 | Success | Any 2xx response. |
 | Attempts | Up to six attempts per event, approximately ten minutes apart, for connection failures, timeouts, 408, 429, and 5xx responses. Other HTTP responses are final. |
-| Delivery hold | After ten failed deliveries in a row, the endpoint is held. The oldest missed event is probed after about 3, 15, and 60 minutes, then every 6 hours. A successful probe or manual retry lifts the hold and delivers the backlog oldest first; changing the URL or setting `is_active: true` also lifts it. |
-| Response capture | First 2,000 response-body characters are stored. Dispatch entries are retained for seven days. |
+| Delivery hold | After ten failed deliveries in a row, the endpoint is held. The oldest missed event is probed after about 3, 15, and 60 minutes, then every 6 hours. A successful probe or manual retry lifts the hold of an active endpoint and delivers the backlog oldest first; sending `url` for an active endpoint or setting `is_active: true` also lifts it. An event whose automatic attempts already ended is not sent again: use `retryDispatch()`. |
+| Response capture | The first 2,000 bytes of the response body are stored; a longer one ends in `... (truncated)`. Dispatch entries are retained for seven days. |
 | `webhook-id` header | Message ID, identical on every attempt of the same event to the same endpoint; the deduplication key. |
 | `webhook-timestamp` header | Unix timestamp (seconds) of the attempt. |
 | `webhook-signature` header | Present when the endpoint has `signing_enabled`: space-separated `v1,<base64 HMAC-SHA256>` entries following Standard Webhooks. Verify with `WebhookEventParser::verifySignature()`. |
@@ -1307,12 +1309,16 @@ id          integer activity ID; prefer the webhook-id header for deduplication
 event       event code
 message     string|null
 payload     object|null, event-specific
-origin      {ip, user-agent}|null
+origin      {ip: string|null, user-agent: string|null, location?: object}|null
 created_at  integer Unix timestamp in seconds
 subject     polymorphic resource object
 object      polymorphic resource object with expanded relationships
 account_id  owning account ID
 ```
+
+`origin.location` holds any known `city`, `region`, `region_code`, `postal_code`, `country`,
+`continent`, `latitude`, `longitude`, `timezone` and `metro_code`, all strings. It is personal data
+of whoever acted: store only what you need.
 
 `subject` and `object` include a `type` of `User`, `Signer`, `Account`, `Document`, or `Template`,
 or `ActivityEventSubscription` (a webhook endpoint) in a `webhook_test` delivery.

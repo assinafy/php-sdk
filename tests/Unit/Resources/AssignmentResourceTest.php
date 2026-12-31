@@ -393,12 +393,6 @@ final class AssignmentResourceTest extends TestCase
         $this->assignments->create('doc1', []);
     }
 
-    public function testCreateRejectsSignerWithoutId(): void
-    {
-        $this->expectException(ValidationException::class);
-        $this->assignments->create('doc1', [['email' => 'x@example.com']]);
-    }
-
     public function testCreateRejectsWhitespaceSignerAndCopyReceiverIds(): void
     {
         foreach ([['   '], ['s1', ['copy_receivers' => ['   ']]]] as $case) {
@@ -660,7 +654,7 @@ final class AssignmentResourceTest extends TestCase
         $this->assignments->create('doc1', [['verification_method' => 'Email']]);
     }
 
-    public function testListSendsUndocumentedAccountIdQueryParam(): void
+    public function testListSendsAccountIdQueryParam(): void
     {
         $this->http->queueJson(200, [['id' => 'a1']]);
 

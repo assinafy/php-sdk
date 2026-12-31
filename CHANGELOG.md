@@ -3,6 +3,21 @@
 All notable changes to the Assinafy PHP SDK are documented here.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [3.7.1] - 2026-12-31
+
+### Fixed
+
+- Send `tags` and `editor_fields` in template estimates, and `external_references` in contract updates, as JSON arrays after filtering.
+
+### Documentation
+
+- Assignment items: `signer` is `null` once the contact is deleted, and `value` can be text, a number, a boolean, or a list or object for signatures and initials.
+- Webhooks: sort `dispatches()` with `sort`, expect `response_body` to end at 2,000 bytes, and treat the event’s `origin.location` as personal data.
+- Embedded signing: sessions need an owner or organizer and are limited to 30 per hour for each signer of an assignment.
+- OAuth: an unverified application holds up to 25 active connections, one per user and workspace. The authorize and token endpoints share 50 requests per minute per IP.
+- Template estimates accept the same signers and options as `createFromTemplate()`.
+- Document tags take up to 1,000 names per request, and a field’s `regex` applies to `text`, `personName` and `companyName` values.
+
 ## [3.7.0] - 2026-12-29
 
 ### Added

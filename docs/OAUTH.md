@@ -69,7 +69,8 @@ once. Deleting or disabling the application disconnects every user immediately.
 
 Local development needs an HTTPS tunnel; plain `http://localhost` is not accepted. New
 applications are unverified: the approval screen says Assinafy has not reviewed them and they can
-connect at most 25 workspaces. Arrange verification before launching beyond a pilot. One product
+hold at most 25 active connections. A connection is one user in one workspace, so three people of
+the same workspace use three. Arrange verification before launching beyond a pilot. One product
 that many Assinafy customers will connect can be registered as a verified application owned by no
 single workspace — talk to Assinafy first.
 
@@ -411,7 +412,7 @@ try {
 
 Treat it as a prompt to reconnect with that scope added, not as a request to retry.
 
-The authorize and token endpoints accept **50 requests per minute per IP**. Normal traffic stays
+The authorize and token endpoints share **50 requests per minute per IP**, counted together. Normal traffic stays
 far below that; hitting it usually means a refresh loop.
 
 ## Before you go live

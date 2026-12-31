@@ -168,13 +168,7 @@ class GuzzleHttpClient implements HttpClientInterface
         #[\SensitiveParameter] array $query = [],
         #[\SensitiveParameter] array $data = []
     ): Response {
-        $options = ['headers' => $data === [] ? $headers : $this->withJsonHeaders($headers)];
-
-        if ($data !== []) {
-            $options['json'] = $data;
-        }
-
-        return $this->request('DELETE', $uri, $this->withOptionalQuery($options, $query));
+        return $this->request('DELETE', $uri, $this->jsonOptions($data === [] ? null : $data, $headers, $query));
     }
 
     /** {@inheritDoc} */
@@ -240,15 +234,6 @@ class GuzzleHttpClient implements HttpClientInterface
     }
 
     /**
-     * @param array<string, string> $headers
-     * @return array<string, string>
-     */
-    private function withJsonHeaders(array $headers): array
-    {
-        return self::withHeader($headers, 'Content-Type', 'application/json');
-    }
-
-    /**
      * @param array<string, mixed>  $options
      * @param array<string, scalar> $query
      * @return array<string, mixed>
@@ -270,8 +255,9 @@ class GuzzleHttpClient implements HttpClientInterface
      */
     private function jsonOptions(?array $data, array $headers, array $query): array
     {
-        $options = ['headers' => $data === null ? $headers : $this->withJsonHeaders($headers)];
+        $options = ['headers' => $headers];
         if ($data !== null) {
+            $options['headers'] = self::withHeader($headers, 'Content-Type', 'application/json');
             $options['json'] = $data;
         }
 

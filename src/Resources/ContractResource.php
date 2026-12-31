@@ -204,6 +204,10 @@ class ContractResource extends AbstractResource
             throw new ValidationException('At least one contract field is required');
         }
 
+        if (is_array($data['external_references'] ?? null)) {
+            $data['external_references'] = array_values($data['external_references']);
+        }
+
         $response = $this->httpClient->put($this->contractPath($documentId), $data);
 
         return $this->data($response);

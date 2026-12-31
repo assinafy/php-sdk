@@ -618,11 +618,8 @@ class SignerSessionResource extends AbstractResource
             }
             $query['document_id'] = $documentId;
         }
-        if ($expand !== null) {
-            $query['expand'] = $expand;
-        }
 
-        $response = $this->httpClient->get('sign', $query);
+        $response = $this->httpClient->get('sign', $query + $this->expandQuery($expand));
 
         return $this->data($response);
     }

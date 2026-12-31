@@ -11,23 +11,23 @@ class EmbeddedSigningResource extends AbstractResource
      * Mint a single-use URL for a prepared document's active, embedded signer.
      * POST /documents/{documentId}/assignments/{assignmentId}/signers/{signerId}/embed-sessions
      *
-     * Requires an API key or user-session Bearer, the Embed plan feature and a registered
-     * origin. Marketplace OAuth tokens cannot create sessions. Request: no body.
+     * Requires an owner or organizer's API key or user-session Bearer, the Embed plan feature
+     * and a registered origin. Marketplace OAuth tokens cannot create sessions. Request: no body.
      * ```php
      * $client->embeddedSigning()->createSession('document-id', 'assignment-id', 'signer-id');
      * // ['url' => 'https://app.assinafy.com.br/embed/<token>',
      * //  'expires_at' => '2027-01-01T12:05:00Z']
      * ```
      * Load the URL within five minutes; mint a new one for each iframe opening. The API
-     * permits 30 sessions per signer per hour. No signer access code is returned.
+     * permits 30 sessions per hour for each signer of an assignment. No signer access code is returned.
      *
      * @param string $documentId Document containing the assignment
      * @param string $assignmentId Existing assignment ID
      * @param string $signerId Signer marked embedded on that assignment
      * @return array<string, mixed> Unwrapped session: url and expires_at
      * @throws \Assinafy\SDK\Exceptions\ValidationException on an empty identifier
-     * @throws \Assinafy\SDK\Exceptions\ApiException 400 if not embedded, 403 if plan restricted,
-     *     404 if missing, 409 if already signed, not ready, unavailable or origins missing;
+     * @throws \Assinafy\SDK\Exceptions\ApiException 400 if not embedded, 403 if plan
+     *     restricted or not an owner or organizer, 404 if missing, 409 if already signed, not ready, unavailable or origins missing;
      *     429 when the hourly limit is reached
      */
     public function createSession(string $documentId, string $assignmentId, string $signerId): array

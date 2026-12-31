@@ -47,11 +47,13 @@ $session = $client->embeddedSigning()->createSession($documentId, $assignment['i
 The signer must be marked embedded, still unsigned and in an active signing step. At least one
 origin must be registered. The URL expires after five minutes and works once: mint it each time
 the iframe opens, including a new opening after reload. Do not log, persist or reuse it.
-Sandbox URLs use `https://app-sandbox.assinafy.com.br`. The limit is 30 sessions per signer per hour.
+Sandbox URLs use `https://app-sandbox.assinafy.com.br`. The limit is 30 sessions per hour for
+each signer of an assignment; a 429 carries `Retry-After`.
 For an envelope, mint on any of its documents still awaiting that signer; the frame lists all
 remaining documents, and the envelope invitation code verifies them.
 
-The API returns 400 (`embed_not_enabled_for_signer`), 403 (`PlanRestricted`), 404 for an unknown
+The API returns 400 (`embed_not_enabled_for_signer`), 403 (`PlanRestricted`, or a member who is not an owner or
+organizer), 404 for an unknown
 resource, 429 for the session limit, or 409 with `already_signed`, `document_not_ready`,
 `document_unavailable` or `embed_origins_missing`. Only `document_not_ready` means preparation
 may finish soon; retry the mint after a delay. A metadata-ready webhook alone does not prove
@@ -99,6 +101,8 @@ phone before verification changes their codes and invalidates an open frame, req
 `POST /embed/sessions/{token}/exchange` for the hosted embed page. Integrations normally load
 the URL and let Assinafy perform this exchange. The path token authenticates the request;
 workspace credentials are stripped even when the SDK client has them configured.
+
+`parent_origin` has at most 255 characters and is kept for audit only: the API does not verify it.
 
 Optional request body and complete return shape:
 

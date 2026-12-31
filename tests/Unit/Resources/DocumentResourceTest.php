@@ -921,4 +921,19 @@ final class DocumentResourceTest extends TestCase
             $this->http->lastCall()['body']
         );
     }
+
+    /** Lists left with gaps by array_filter() must still encode as JSON arrays. */
+    public function testEstimateCostFromTemplateSendsFilteredListsAsArrays(): void
+    {
+        $this->http->queueJson(200, ['total_credits' => 0]);
+        $field = ['field_id' => 'field', 'value' => true];
+        $this->documents->estimateCostFromTemplate('template', [3 => ['role_id' => 'role']], [
+            'tags' => [2 => 'Legal'],
+            'editor_fields' => [5 => $field],
+        ]);
+        $this->assertSame(
+            ['tags' => ['Legal'], 'editor_fields' => [$field], 'signers' => [['role_id' => 'role']]],
+            $this->http->lastCall()['body']
+        );
+    }
 }

@@ -1253,7 +1253,8 @@ class DocumentResource extends AbstractResource
      *
      * Read-only: nothing is created and no credits are spent. Signer IDs are not needed —
      * price depends only on `role_id` plus the verification/notification channels, so you
-     * can quote a workflow before the signers exist.
+     * can quote a workflow before the signers exist. The entries and options you will pass to
+     * {@see self::createFromTemplate()} are accepted as they are.
      *
      * Request body:
      * ```
@@ -1290,18 +1291,24 @@ class DocumentResource extends AbstractResource
      *
      * @param array<int, array<string, mixed>> $signers each entry: `{ role_id,
      *     verification_method?, notification_methods? }`
-     * @param array<string, mixed> $options optional `require_signature_image`, `hide_signers` and
-     *     `hide_signer_count` (each boolean or null)
+     * @param array<string, mixed> $options the options of {@see self::createFromTemplate()}
      * @return array<string, mixed>
      * @throws ValidationException when `$signers` is empty or an entry is malformed
      */
     public function estimateCostFromTemplate(
         string $templateId,
         #[\SensitiveParameter] array $signers,
-        array $options = []
+        #[\SensitiveParameter] array $options = []
     ): array {
         if ($signers === []) {
             throw new ValidationException('At least one template signer is required');
+        }
+
+        // Other values are left for the API to judge; the estimate checks neither key.
+        foreach (['editor_fields', 'tags'] as $listKey) {
+            if (is_array($options[$listKey] ?? null)) {
+                $options[$listKey] = array_values($options[$listKey]);
+            }
         }
 
         $templateId = $this->pathSegment($templateId, 'template ID');

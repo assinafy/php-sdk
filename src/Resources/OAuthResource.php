@@ -443,7 +443,7 @@ class OAuthResource extends AbstractResource
             throw new ValidationException('Stored OAuth transaction is missing its resource');
         }
 
-        return $this->token([
+        return $this->form('oauth/token', [
             'grant_type' => self::GRANT_AUTHORIZATION_CODE,
             'code' => $code,
             'redirect_uri' => $redirectUri,
@@ -501,7 +501,7 @@ class OAuthResource extends AbstractResource
             throw new ValidationException('Refresh token cannot be empty');
         }
 
-        return $this->token([
+        return $this->form('oauth/token', [
             'grant_type' => self::GRANT_REFRESH_TOKEN,
             'refresh_token' => $refreshToken,
         ]);
@@ -558,7 +558,7 @@ class OAuthResource extends AbstractResource
             $payload['token_type_hint'] = $tokenTypeHint;
         }
 
-        return $this->form('oauth/revoke', $payload + $this->clientCredentials());
+        return $this->form('oauth/revoke', $payload);
     }
 
     /**
@@ -752,7 +752,7 @@ class OAuthResource extends AbstractResource
     }
 
     /**
-     * Send a form-encoded token request.
+     * Send a form-encoded token or revocation request with the client's credentials.
      *
      * RFC 6749 §4.1.3 specifies `application/x-www-form-urlencoded`, which is also what
      * the published integration guide sends. The transport logs only the byte count of a
@@ -761,20 +761,11 @@ class OAuthResource extends AbstractResource
      * @param array<string, string> $payload
      * @return array<string, mixed>
      */
-    private function token(#[\SensitiveParameter] array $payload): array
-    {
-        return $this->form('oauth/token', $payload + $this->clientCredentials());
-    }
-
-    /**
-     * @param array<string, string> $payload
-     * @return array<string, mixed>
-     */
     private function form(string $uri, #[\SensitiveParameter] array $payload): array
     {
         $response = $this->httpClient->postRaw(
             $uri,
-            http_build_query($payload, '', '&', PHP_QUERY_RFC3986),
+            http_build_query($payload + $this->clientCredentials(), '', '&', PHP_QUERY_RFC3986),
             'application/x-www-form-urlencoded'
         );
 
